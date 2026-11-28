@@ -89,6 +89,7 @@ export type Huquq = 'hammasi' | 'bugun' | 'yoq'
 /* Faqat ikki holat: keldi (✓) va kelmadi (✗). Bosilganda navbat:
    bo'sh → keldi → kelmadi → bo'sh (0137). */
 type Ikki = 'keldi' | 'kelmadi'
+const NAVBAT: (Ikki | null)[] = [null, 'keldi', 'kelmadi']
 
 function ikkiga(h: AttendanceStatus | null | undefined): Ikki | null {
   if (!h) return null
@@ -206,18 +207,11 @@ export function Jurnal({
     })
   }
 
-  /**
-   * Aniq holat qo'yish (28.11): avval katak bosilganda navbat bilan almashardi
-   * (bo'sh → keldi → kelmadi) — tasodifiy ikkinchi bosish "kelmadi" qilib qo'yardi.
-   * Endi holat aniq tugma bilan tanlanadi; o'sha holat qayta bosilsa — hech narsa o'zgarmaydi.
-   */
-  function holatQoy(q: JurnalQatori, sana: string, yangi: Ikki | null) {
-    if (ikkiga(q.belgilar[sana]) === yangi) return
-    saqla(sana, { [q.student_id]: yangi }, q.probniy)
+  function katakBos(q: JurnalQatori, sana: string) {
+    const hozir = ikkiga(q.belgilar[sana])
+    const keyingi = NAVBAT[(NAVBAT.indexOf(hozir) + 1) % NAVBAT.length]
+    saqla(sana, { [q.student_id]: keyingi }, q.probniy)
   }
-
-  // Bugungi ustundan tashqari kunlar — katak bosilganda tanlov oynasi
-  const [tanlov, setTanlov] = useState<{ q: JurnalQatori; sana: string } | null>(null)
 
   const bugunUstunmi = kunlar.some((k) => k.sana === bugun && !k.dam && !k.zamena?.yopiq)
   const bugunTahrir = bugunUstunmi && huquq !== 'yoq'
@@ -274,7 +268,7 @@ export function Jurnal({
             {BELGI[h].nom}
           </span>
         ))}
-        <span className="text-ink-4">· bugungi ustunda kerakli tugmani bosing; boshqa kun — katakni bosib tanlang</span>
+        <span className="text-ink-4">· katakni bosing — keyingi holatga o‘tadi</span>
         {bugunTahrir && (
           <button
             type="button"
@@ -313,7 +307,7 @@ export function Jurnal({
                     data-bugun={bugunmi ? '1' : undefined}
                     data-otgan={k.sana < bugun ? '1' : undefined}
                     title={k.dam ? `Dars yo‘q: ${k.dam}` : k.zamena ? `Zamena — ${k.zamena.ism}${k.zamena.yopiq ? ': davomatni o‘rinbosar ustoz qiladi' : ''}` : undefined}
-                    className={`${bugunmi && bugunTahrir ? 'min-w-[108px]' : 'min-w-[52px]'} px-1 py-2 text-center font-[family-name:var(--font-mono)] text-[11.5px] font-medium ${k.dam ? 'bg-surface-2 text-ink-4' : k.zamena?.yopiq ? 'bg-surface-2 text-ink-3' : bugunmi ? 'bg-accent-soft text-accent' : ''}`}
+                    className={`min-w-[52px] px-1 py-2 text-center font-[family-name:var(--font-mono)] text-[11.5px] font-medium ${k.dam ? 'bg-surface-2 text-ink-4' : k.zamena?.yopiq ? 'bg-surface-2 text-ink-3' : bugunmi ? 'bg-accent-soft text-accent' : ''}`}
                   >
                     <span className="block">{k.sana.slice(8, 10)}.{k.sana.slice(5, 7)}</span>
                     <span className="block text-[10px] text-ink-4">{k.dam ? 'dam' : k.zamena ? 'zamena' : k.hafta}</span>
@@ -380,31 +374,12 @@ export function Jurnal({
                         <span className="text-[11px] text-ink-4" title={`Dars yo‘q: ${k.dam}`}>—</span>
                       ) : tashqarida ? (
                         <span className="text-[11px] text-ink-4" title="Guruhda emas">—</span>
-                      ) : bugunmi && ochiq ? (
-                        // Bugungi ustun: ikkita aniq tugma (telefonda ham 44×44)
-                        <span className={`mx-auto flex w-max items-center gap-1.5 ${kutmoqda ? 'animate-pulse' : ''}`}>
-                          {(['keldi', 'kelmadi'] as Ikki[]).map((h) => (
-                            <button
-                              key={h}
-                              type="button"
-                              onClick={() => holatQoy(q, k.sana, h)}
-                              aria-pressed={holat === h}
-                              aria-label={`${q.fish}: ${BELGI[h].nom}`}
-                              title={BELGI[h].nom}
-                              className={`flex size-11 cursor-pointer items-center justify-center rounded-[8px] border transition ${
-                                holat === h ? BELGI[h].ton : 'border-line bg-bg text-ink-3 hover:border-ink-3 hover:text-ink'
-                              }`}
-                            >
-                              <Belgi holat={h} />
-                            </button>
-                          ))}
-                        </span>
                       ) : (
                         <button
                           type="button"
                           disabled={!ochiq}
-                          onClick={() => setTanlov({ q, sana: k.sana })}
-                          aria-label={`${q.fish}, ${k.sana}: ${holat ? BELGI[holat].nom : 'belgilanmagan'} — o‘zgartirish`}
+                          onClick={() => katakBos(q, k.sana)}
+                          aria-label={`${q.fish}, ${k.sana}: ${holat ? BELGI[holat].nom : 'belgilanmagan'}`}
                           className={`mx-auto flex size-11 items-center justify-center rounded-[8px] border transition ${
                             holat ? BELGI[holat].ton : 'border-line bg-bg'
                           } ${ochiq ? 'cursor-pointer hover:brightness-95' : 'cursor-default'} ${!ochiq && !holat ? 'opacity-40' : ''} ${kutmoqda ? 'animate-pulse' : ''}`}
@@ -453,60 +428,6 @@ export function Jurnal({
         </table>
       </div>
       {oyna && <OquvchiOynasi q={oyna} yop={() => setOyna(null)} />}
-
-      {/* Bugundan boshqa kun: holatni aniq tanlash (navbat bilan almashmaydi) */}
-      {tanlov && (() => {
-        const hozir = ikkiga(qatorlar.find((x) => x.student_id === tanlov.q.student_id)?.belgilar[tanlov.sana])
-        const tanla = (h: Ikki | null) => {
-          holatQoy(tanlov.q, tanlov.sana, h)
-          setTanlov(null)
-        }
-        return (
-          <div
-            className="fixed inset-0 z-[80] grid grid-cols-1 place-items-end bg-black/40 p-0 sm:place-items-center sm:p-4"
-            role="dialog"
-            aria-modal="true"
-            aria-label={`${tanlov.q.fish} — ${tanlov.sana}`}
-            onClick={() => setTanlov(null)}
-          >
-            <div
-              className="flex w-full flex-col gap-3 rounded-t-[18px] border border-line bg-surface p-5 pb-7 sm:max-w-sm sm:rounded-[16px] sm:pb-5"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <div className="flex flex-col gap-0.5">
-                <span className="text-[15px] font-semibold">{tanlov.q.fish}</span>
-                <span className="text-[12.5px] text-ink-3">
-                  {tanlov.sana.slice(8, 10)}.{tanlov.sana.slice(5, 7)}.{tanlov.sana.slice(0, 4)} · hozir: {hozir ? BELGI[hozir].nom.toLowerCase() : 'belgilanmagan'}
-                </span>
-              </div>
-              <div className="grid grid-cols-2 gap-2.5">
-                {(['keldi', 'kelmadi'] as Ikki[]).map((h) => (
-                  <button
-                    key={h}
-                    type="button"
-                    onClick={() => tanla(h)}
-                    aria-pressed={hozir === h}
-                    className={`flex min-h-14 items-center justify-center gap-2 rounded-[12px] border text-[15px] font-semibold transition ${
-                      hozir === h ? BELGI[h].ton : 'border-line bg-bg text-ink-2 hover:border-ink-3'
-                    }`}
-                  >
-                    <Belgi holat={h} />
-                    {BELGI[h].nom}
-                  </button>
-                ))}
-              </div>
-              {hozir && (
-                <button type="button" onClick={() => tanla(null)} className="min-h-11 rounded-[10px] border border-line text-[13px] text-ink-3 hover:text-ink">
-                  Belgini olib tashlash
-                </button>
-              )}
-              <button type="button" onClick={() => setTanlov(null)} className="min-h-11 text-[13px] text-ink-3 hover:text-ink">
-                Bekor qilish
-              </button>
-            </div>
-          </div>
-        )
-      })()}
     </div>
   )
 }
