@@ -86,8 +86,8 @@ export default async function GuruhTesti({
           <input type="hidden" name="group_id" value={gId} />
           <input type="hidden" name="davr" value={davr} />
           <div className="flex flex-wrap gap-3">
-            <Maydon nom="Test sanasi" className="w-48">
-              <SanaKiritish name="sana" defaultValue={test?.sana ?? ''} min={boshi} max={oxiri} disabled={qulf} className={kirishKlass} />
+            <Maydon nom="Test sanasi *" izoh="Majburiy. Test qaysi oyga yozilishini shu sana belgilaydi." className="w-56">
+              <SanaKiritish name="sana" required defaultValue={test?.sana ?? ''} disabled={qulf} className={kirishKlass} />
             </Maydon>
             <Maydon nom="Izoh (ixtiyoriy)" className="min-w-56 flex-1">
               <input name="izoh" defaultValue={test?.izoh ?? ''} maxLength={200} disabled={qulf} placeholder="Masalan: Unit 1–4" className={kirishKlass} />

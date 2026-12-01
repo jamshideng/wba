@@ -40,23 +40,40 @@ export async function testSaqla(fd: FormData) {
     bolimlar = b as { nom: string; maks: number }[]
   }
 
+  // Test sanasi majburiy: test qaysi oyga yozilishini sahifadagi oy emas,
+  // shu sana belgilaydi (01.12: noyabr natijasi dekabrga tushib qolgan edi).
+  const sana = sanaOqi(fd.get('sana'))
+  if (!sana) redirect(xabarliYol(yol, { xato: 'Test sanasini belgilang — natija shu sananing oyiga yoziladi.' }))
+  const testDavr = sana!.slice(0, 7)
+  const yangiYol = `/crm/oylik-test/${guruh}?davr=${testDavr}`
+
   const supabase = await createClient()
-  const { error } = await supabase.from('oylik_testlar').upsert(
-    {
-      group_id: guruh!,
-      davr: davr!,
-      sana: sanaOqi(fd.get('sana')),
-      turi,
-      maks,
-      bolimlar,
-      izoh: matn(fd.get('izoh')),
-    },
-    { onConflict: 'group_id,davr' },
-  )
+  const qator = { sana, turi, maks, bolimlar, izoh: matn(fd.get('izoh')) }
+
+  // Sahifadagi oyda test bor, sana boshqa oyni ko'rsatsa — testni natijalari bilan o'sha oyga ko'chiramiz.
+  const { data: eski } = testDavr === davr
+    ? { data: null }
+    : await supabase.from('oylik_testlar').select('id').eq('group_id', guruh!).eq('davr', davr!).maybeSingle()
+
+  let error: { message: string } | null = null
+  if (eski) {
+    const [{ data: band }, { data: elon }, profil] = await Promise.all([
+      supabase.from('oylik_testlar').select('id').eq('group_id', guruh!).eq('davr', testDavr).maybeSingle(),
+      supabase.from('oylik_test_natijalar').select('id').eq('test_id', eski.id).eq('elon_qilingan', true).limit(1),
+      talabProfil(),
+    ])
+    if (band) redirect(xabarliYol(yol, { xato: `${testDavr} oyida bu guruhning testi allaqachon bor. Sanani tekshiring.` }))
+    if (elon?.length && !adminmi(profil.rol)) redirect(xabarliYol(yol, { xato: 'Natijalar e’lon qilingan — sanani faqat admin o‘zgartiradi.' }))
+    ;({ error } = await supabase.from('oylik_testlar').update({ ...qator, davr: testDavr }).eq('id', eski.id))
+  } else {
+    ;({ error } = await supabase
+      .from('oylik_testlar')
+      .upsert({ group_id: guruh!, davr: testDavr, ...qator }, { onConflict: 'group_id,davr' }))
+  }
   if (error) redirect(xabarliYol(yol, { xato: xatoMatni(error) }))
 
   revalidatePath('/crm/oylik-test')
-  redirect(xabarliYol(yol, { ok: 'Test sozlamasi saqlandi. Endi natijalarni kiriting.' }))
+  redirect(xabarliYol(yangiYol, { ok: 'Test sozlamasi saqlandi. Endi natijalarni kiriting.' }))
 }
 
 /**
