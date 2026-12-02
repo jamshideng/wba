@@ -20,6 +20,8 @@ export type JurnalQatori = {
   /** Guruhdan chiqqan — faqat ko'rish */
   ketgan: boolean
   belgilar: Record<string, AttendanceStatus>
+  /** 0149 — muzlatilgan oraliqlar: bu kunlarda belgi bazada o'zi "kelmadi", katak yopiq */
+  muzlatish?: { dan: string; gacha: string; sabab: string }[]
   /** Bugungi darsdagi woblar */
   bugun: number
   /** Umumiy woblar balansi */
@@ -158,8 +160,11 @@ export function Jurnal({
 
   const damKunlar = new Set(kunlar.filter((k) => k.dam || k.zamena?.yopiq).map((k) => k.sana))
 
+  const muzlatilgan = (q: JurnalQatori, sana: string) =>
+    q.muzlatish?.find((m) => m.dan <= sana && sana <= m.gacha)
   const tahrirmi = (q: JurnalQatori, sana: string) =>
     !damKunlar.has(sana) &&
+    !muzlatilgan(q, sana) &&
     !q.ketgan &&
     sana <= bugun &&
     sana >= q.boshlandi &&
@@ -361,6 +366,7 @@ export function Jurnal({
                   // Guruhdan tashqari kun: qo'shilishdan oldin, chiqqandan keyin va chiqqan kuni
                   // (ketgan o'quvchida, kelgani yozilmagan bo'lsa) — "—", belgilab bo'lmaydi.
                   // Arxivga o'tkazishdan oldin qo'yilgan eski "kelmadi" ham shu yerda ko'rinmaydi.
+                  const muz = muzlatilgan(q, k.sana)
                   const tashqarida =
                     k.sana < q.boshlandi ||
                     (q.tugadi != null && (k.sana > q.tugadi || (q.ketgan && k.sana === q.tugadi && holat !== 'keldi')))
@@ -374,6 +380,14 @@ export function Jurnal({
                         <span className="text-[11px] text-ink-4" title={`Dars yo‘q: ${k.dam}`}>—</span>
                       ) : tashqarida ? (
                         <span className="text-[11px] text-ink-4" title="Guruhda emas">—</span>
+                      ) : muz ? (
+                        <span
+                          className="mx-auto flex size-11 items-center justify-center rounded-[8px] border border-line bg-surface-2 text-[12px] font-semibold text-ink-3"
+                          title={`Muzlatilgan: ${muz.sabab}`}
+                          aria-label={`${q.fish}, ${k.sana}: muzlatilgan`}
+                        >
+                          M
+                        </span>
                       ) : (
                         <button
                           type="button"

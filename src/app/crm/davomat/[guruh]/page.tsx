@@ -120,6 +120,18 @@ export default async function DavomatJurnali({
     kochirish_sabab: string | null
   }[]
 
+  /* Muzlatishlar (0149): shu oyga tushadiganlari — katak "M", yopiq */
+  const { data: muzXom } = await supabase
+    .from('muzlatishlar')
+    .select('student_id, dan, gacha, sabab')
+    .eq('group_id', guruh)
+    .eq('bekor', false)
+    .lte('dan', oyOxiri)
+    .gte('gacha', oyBoshi)
+  const muzMap = new Map<string, { dan: string; gacha: string; sabab: string }[]>()
+  for (const m of (muzXom ?? []) as { student_id: string; dan: string; gacha: string; sabab: string }[])
+    muzMap.set(m.student_id, [...(muzMap.get(m.student_id) ?? []), { dan: m.dan, gacha: m.gacha, sabab: m.sabab }])
+
   /* Kanikul / bayram (0036) — ustun qoladi, lekin "dam": davomat so'ralmaydi */
   const { data: damlar } = await supabase.from('dam_kunlar').select('sana, sabab').gte('sana', oyBoshi).lte('sana', oyOxiri)
   const dam = new Map(((damlar ?? []) as { sana: string; sabab: string }[]).map((d) => [d.sana, d.sabab]))
@@ -199,6 +211,7 @@ export default async function DavomatJurnali({
       tugadi: y.tugadi,
       ketgan: y.holat === 'tugagan',
       belgilar: belgiXaritasi.get(y.student_id) ?? {},
+      muzlatish: muzMap.get(y.student_id),
       bugun: bugunBall.get(y.student_id) ?? 0,
       umumiy: balans.get(y.student_id) ?? 0,
       // Ustozga ism bosilganda qisqa oyna (pul/hisob yo'q); xodim to'liq profilga o'tadi
