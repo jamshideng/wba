@@ -82,6 +82,7 @@ export function menyular(rol: UserRole, ustozmi: boolean, farzandlar: MenyuFarza
             { href: '/crm/davomat', nom: 'Davomat', Icon: IconAttendance, tayyor: true, mobil: true },
             { href: '/crm/guruhlar', nom: 'Guruhlarim', Icon: IconGroups, tayyor: true, mobil: true },
             { href: '/crm/woblr', nom: 'Woblar', Icon: IconWoblr, tayyor: true, mobil: true },
+            { href: '/crm/woblr/reyting', nom: 'Woblar reytingi', Icon: IconWoblr, tayyor: true },
             { href: '/crm/woblr/tarix', nom: 'Woblar tarixi', Icon: IconWoblr, tayyor: true },
             // 0139 — o'z guruhlari reytingi
             ...(reytingOchiq ? [{ href: '/crm/reyting', nom: 'Reyting', Icon: IconMedal, tayyor: true }] : []),
@@ -136,6 +137,7 @@ export function menyular(rol: UserRole, ustozmi: boolean, farzandlar: MenyuFarza
         ]),
         ...guruh('Woblar', IconWoblr, [
           { href: '/crm/woblr', nom: 'Woblar', Icon: IconWoblr, tayyor: true },
+          { href: '/crm/woblr/reyting', nom: 'Woblar reytingi', Icon: IconWoblr, tayyor: true },
           { href: '/crm/woblr/tarix', nom: 'Woblar tarixi', Icon: IconWoblr, tayyor: true },
           { href: '/crm/market/boshqaruv', nom: 'Woblar market', Icon: IconMarket, tayyor: true },
         ]),
@@ -196,6 +198,7 @@ export function menyular(rol: UserRole, ustozmi: boolean, farzandlar: MenyuFarza
       bandlar: [
         { href: '/crm/men', nom: 'Bosh sahifa', Icon: IconDashboard, tayyor: true, mobil: true },
         ...(reytingOchiq ? [{ href: '/crm/reyting', nom: 'Reyting', Icon: IconMedal, tayyor: true, mobil: true }] : []),
+        { href: '/crm/woblr/reyting', nom: 'Woblar reytingi', Icon: IconWoblr, tayyor: true, mobil: true },
         { href: '/crm/woblr/tarix', nom: 'Woblar tarixi', Icon: IconWoblr, tayyor: true },
         { href: '/crm/market', nom: 'Woblar market', Icon: IconMarket, tayyor: true, mobil: true },
       ],
@@ -232,6 +235,7 @@ export function menyular(rol: UserRole, ustozmi: boolean, farzandlar: MenyuFarza
           ? [
               ...(reytingOchiq ? [{ href: '/crm/reyting', nom: 'Reyting', Icon: IconMedal, tayyor: true, mobil: true }] : []),
               { href: '/crm/market', nom: 'Woblar market', Icon: IconMarket, tayyor: true, mobil: true },
+              { href: '/crm/woblr/reyting', nom: 'Woblar reytingi', Icon: IconWoblr, tayyor: true, mobil: true },
               { href: '/crm/woblr/tarix', nom: 'Woblar tarixi', Icon: IconWoblr, tayyor: true },
             ]
           : []),
