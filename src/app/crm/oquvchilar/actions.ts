@@ -600,3 +600,48 @@ export async function ketishSababiBelgila(fd: FormData) {
   revalidatePath('/crm/oquvchilar/ketish')
   redirect(xabarliYol(orqaga, { ok: 'Sabab saqlandi.' }))
 }
+
+/** Muzlatish (0149): to'lovi bor, sababli kelmayotgan o'quvchi — guruhdagi o'qishi dan–gacha to'xtaydi. */
+export async function muzlatishQosh(fd: FormData) {
+  await talabRol('admin', 'direktor', 'manager')
+  const studentId = matn(fd.get('student_id'))
+  const yol = `/crm/oquvchilar/${studentId}`
+  if (!studentId) redirect('/crm/oquvchilar')
+  const enrollment = matn(fd.get('enrollment_id'))
+  const dan = sanaOqi(fd.get('dan'))
+  const gacha = sanaOqi(fd.get('gacha'))
+  const sabab = matn(fd.get('sabab'))
+  if (!enrollment || !dan || !gacha || !sabab) redirect(xabarliYol(yol, { xato: 'Muzlatish uchun sanalar va sababni kiriting.' }))
+
+  const supabase = await createClient()
+  const { error } = await supabase.rpc('muzlatish_qosh', {
+    p_enrollment: enrollment!,
+    p_dan: dan!,
+    p_gacha: gacha!,
+    p_sabab: sabab!,
+    p_izoh: matn(fd.get('izoh')),
+  })
+  if (error) redirect(xabarliYol(yol, { xato: xatoMatni(error) }))
+
+  revalidatePath('/crm', 'layout')
+  redirect(xabarliYol(yol, { ok: 'Muzlatildi. Shu kunlardagi darslar puli oy tugagach keyingi oyga o‘tadi.' }))
+}
+
+/** Muzlatishni muddatidan oldin tugatish (o'quvchi qaytdi) yoki bekor qilish. */
+export async function muzlatishOzgartir(fd: FormData) {
+  await talabRol('admin', 'direktor', 'manager')
+  const studentId = matn(fd.get('student_id'))
+  const id = sonOqi(fd.get('id'))
+  const yol = `/crm/oquvchilar/${studentId}`
+  if (!studentId || !id) redirect('/crm/oquvchilar')
+
+  const supabase = await createClient()
+  const bekor = fd.get('amal') === 'bekor'
+  const { error } = bekor
+    ? await supabase.rpc('muzlatish_bekor', { p_id: id!, p_sabab: matn(fd.get('sabab')) })
+    : await supabase.rpc('muzlatish_tugat', { p_id: id!, p_qaytdi: sanaOqi(fd.get('qaytdi')) })
+  if (error) redirect(xabarliYol(yol, { xato: xatoMatni(error) }))
+
+  revalidatePath('/crm', 'layout')
+  redirect(xabarliYol(yol, { ok: bekor ? 'Muzlatish bekor qilindi.' : 'Muzlatish tugatildi — o‘quvchi qaytdi.' }))
+}

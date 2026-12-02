@@ -3830,3 +3830,118 @@ begin
   end loop;
   raise notice 'OK: 0148 — bildirishnoma, ustoz izohi va xato xabarlari "qayta hisob"';
 end $$;
+
+-- ============================================================
+--  0149 — muzlatish
+-- ============================================================
+\echo '--- 0149: muzlatish ---'
+reset role;
+reset request.jwt.claim.sub;
+insert into groups (id, nom, subject_id, teacher_id, boshlanish, tugash, kun_turi, oylik_narx) values
+  ('MZ1', 'Muzlatish test', 'ingliz-tili', 'U02', '15:00', '16:30', 'toq', 650000);
+insert into students (id, fish, qoshilgan_sana) values ('MZA', 'Muz Bir', '2026-09-01');
+create temp table _mz as
+  select row_number() over (order by k) as i, k::date as sana
+  from generate_series('2026-09-01'::date, '2026-09-30', '1 day') k, groups g
+  where g.id = 'MZ1' and guruh_dars_kunimi(g.kunlar, k::date);
+delete from _mz where i > 13;
+insert into lessons (group_id, sana, otkazildi) select 'MZ1', sana, true from _mz where i <= 8;
+insert into enrollments (student_id, group_id, boshlandi) values ('MZA', 'MZ1', '2026-09-01');
+-- 1–4 keldi, 5–8 belgilanmagan
+insert into attendance (lesson_id, student_id, holat)
+  select l.id, 'MZA', 'keldi' from _mz k join lessons l on l.group_id = 'MZ1' and l.sana = k.sana where k.i <= 4;
+insert into invoices (enrollment_id, davr, summa)
+  select e.id, '2026-09', 550000 from enrollments e where e.group_id = 'MZ1';
+
+do $$
+declare
+  v_e   uuid;
+  v_id  bigint;
+  v_d5  date := (select sana from _mz where i = 5);
+  v_d8  date := (select sana from _mz where i = 8);
+  v_d10 date := (select sana from _mz where i = 10);
+  v_l   uuid;
+  v_ok  boolean;
+begin
+  select id into v_e from enrollments where student_id = 'MZA' and group_id = 'MZ1';
+  insert into payments (student_id, enrollment_id, sana, davr, summa, usul)
+  values ('MZA', v_e, '2026-09-01', '2026-09', 550000, 'naqd');
+
+  -- Kelgan kuni bor oraliq — rad
+  v_ok := false;
+  begin
+    perform muzlatish_qosh(v_e, (select sana from _mz where i = 3), v_d8, 'Kasallik');
+  exception when others then v_ok := sqlerrm like '%darsga kelgan%';
+  end;
+  if not v_ok then raise exception 'XATO: 0149 — kelgan kunni muzlatib bo''ldi'; end if;
+
+  -- 5–10 dars kunlari muzlatiladi (5–8 o'tilgan, 9–10 hali ochilmagan)
+  v_id := muzlatish_qosh(v_e, v_d5, v_d10, 'Kasallik', 'shifoxonada');
+
+  if (select count(*) from attendance a join lessons l on l.id = a.lesson_id
+      where l.group_id = 'MZ1' and a.student_id = 'MZA' and a.holat = 'kelmadi') <> 4 then
+    raise exception 'XATO: 0149 — o''tgan 4 darsga "kelmadi" qo''yilmadi';
+  end if;
+
+  -- Yangi ochilgan dars (9) — "kelmadi" o'zi
+  insert into lessons (group_id, sana, otkazildi) values ('MZ1', (select sana from _mz where i = 9), true) returning id into v_l;
+  if (select holat from attendance where lesson_id = v_l and student_id = 'MZA') is distinct from 'kelmadi' then
+    raise exception 'XATO: 0149 — yangi darsda muzlatilganga "kelmadi" qo''yilmadi';
+  end if;
+  -- Ustoz "keldi" qo'ysa ham "kelmadi" qoladi
+  update attendance set holat = 'keldi' where lesson_id = v_l and student_id = 'MZA';
+  if (select holat from attendance where lesson_id = v_l and student_id = 'MZA') <> 'kelmadi' then
+    raise exception 'XATO: 0149 — muzlatilgan kunga "keldi" qo''yildi';
+  end if;
+
+  -- Qayta hisob: sentabr tugagan → bitta tuzatish. Muzlatish qo'shilganda 5–8 (4 dars) hisoblangan,
+  -- 9-dars keyin qo'shildi → cron uni ham oladi (ikkinchi qator).
+  -- n = tuzatish_oy_darslari: oy tugagan → o'tilgan darslar (8, keyin 9)
+  if (select count(*) from tuzatishlar t where t.enrollment_id = v_e and not t.bekor and t.sabab like '%Muzlatish #%') <> 1 then
+    raise exception 'XATO: 0149 — muzlatish qo''shilganda qayta hisob bo''lmadi';
+  end if;
+  if (select count(*) from tuzatish_darslar where enrollment_id = v_e and not bekor) <> 4 then
+    raise exception 'XATO: 0149 — qayta hisobda 4 dars bo''lishi kerak';
+  end if;
+  if (select summa from invoices where enrollment_id = v_e and davr = '2026-09') <> 550000 - round(550000.0 / 8) * 4 then
+    raise exception 'XATO: 0149 — hisob % (kutilgan %)',
+      (select summa from invoices where enrollment_id = v_e and davr = '2026-09'), 550000 - round(550000.0 / 8) * 4;
+  end if;
+  perform muzlatish_qayta_hisob(null);
+  if (select count(*) from tuzatish_darslar where enrollment_id = v_e and not bekor) <> 5 then
+    raise exception 'XATO: 0149 — cron keyin ochilgan darsni qayta hisoblamadi';
+  end if;
+  -- Ikkinchi marta — takror yo'q
+  perform muzlatish_qayta_hisob(null);
+  if (select count(*) from tuzatish_darslar where enrollment_id = v_e and not bekor) <> 5 then
+    raise exception 'XATO: 0149 — qayta hisob takrorlandi';
+  end if;
+
+  -- Ustma-ust muzlatish — rad
+  v_ok := false;
+  begin
+    perform muzlatish_qosh(v_e, v_d8, v_d10 + 5, 'Safar');
+  exception when others then v_ok := sqlerrm like '%allaqachon muzlatish%';
+  end;
+  if not v_ok then raise exception 'XATO: 0149 — ustma-ust muzlatish o''tdi'; end if;
+
+  if not muzlatilgan_kun('MZ1', 'MZA', v_d8) or muzlatilgan_kun('MZ1', 'MZA', v_d5 - 1) then
+    raise exception 'XATO: 0149 — muzlatilgan_kun noto''g''ri';
+  end if;
+
+  -- Muddatidan oldin tugatish va bekor
+  perform muzlatish_tugat(v_id, v_d8);
+  if (select gacha from muzlatishlar where id = v_id) <> v_d8 - 1 then
+    raise exception 'XATO: 0149 — muzlatish_tugat gacha ni o''zgartirmadi';
+  end if;
+  perform muzlatish_bekor(v_id, 'sinov');
+  if muzlatilgan_kun('MZ1', 'MZA', v_d5) then
+    raise exception 'XATO: 0149 — bekor qilingan muzlatish hali ishlayapti';
+  end if;
+
+  if pg_get_functiondef('nazorat_yig()'::regprocedure) not like '%0149: muzlatish%'
+     or pg_get_functiondef('oquvchi_reyting_hisobla(bigint)'::regprocedure) not like '%0149: muzlatish%' then
+    raise exception 'XATO: 0149 — nazorat yoki reyting yangilanmadi';
+  end if;
+  raise notice 'OK: 0149 — kelgan kun rad, o''tgan/yangi darsga "kelmadi", keldi qo''yilmaydi, qayta hisob (4 → 5, takrorsiz), ustma-ust rad, tugatish, bekor, nazorat/reyting';
+end $$;

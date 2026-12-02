@@ -1003,6 +1003,7 @@ export type Database = {
       crm_vazifalar: Table<Vazifa>
       ustoz_kechikish: Table<UstozKechikish>
       tuzatishlar: Table<Tuzatish>
+      muzlatishlar: Table<MuzlatishQator>
       tuzatish_darslar: Table<TuzatishDars>
       xarajatlar: Table<Xarajat>
       teacher_salaries: Table<TeacherSalary>
@@ -1274,6 +1275,13 @@ export type Database = {
         }
         Returns: unknown
       }
+      muzlatish_qosh: {
+        Args: { p_enrollment: string; p_dan: string; p_gacha: string; p_sabab: string; p_izoh?: string | null }
+        Returns: number
+      }
+      muzlatish_tugat: { Args: { p_id: number; p_qaytdi: string | null }; Returns: undefined }
+      muzlatish_bekor: { Args: { p_id: number; p_sabab?: string | null }; Returns: undefined }
+      muzlatish_qayta_hisob: { Args: { p_id?: number | null }; Returns: number }
       tuzatish_maosh_qaror: { Args: { p_id: number; p_qaror: 'keyingi_oy' | 'otkazish' }; Returns: number }
       maosh_ayirmalar: { Args: { p_davr: string; p_ustoz?: string | null }; Returns: MaoshAyirma[] }
       tuzatish_korinadimi: { Args: { p_kim: 'ota_ona' | 'ustoz' }; Returns: boolean }
@@ -1364,4 +1372,12 @@ export type Database = {
     }
     CompositeTypes: Record<string, never>
   }
+}
+
+/** Muzlatish (0149) */
+export type MuzlatishQator = {
+  id: number; enrollment_id: string; student_id: string; group_id: string
+  dan: string; gacha: string; sabab: string; izoh: string | null
+  bekor: boolean; bekor_sabab: string | null; xato: string | null
+  kiritdi: string | null; created_at: string; updated_at: string
 }

@@ -15,6 +15,7 @@ import { guruhgaBiriktir, guruhAlmashtir, qoshilganSanaOzgartir, guruhdanChiqar,
 import { ChegirmaMaydonlari } from '../bolaklar'
 import { TuzatishOynasi } from './tuzatish-oyna'
 import { BoshqaTuzatish } from './boshqa-tuzatish'
+import { MuzlatishBlok, type Muzlatish } from './muzlatish'
 import { HisobForma } from '@/components/hisob'
 import { Sarlavha, Ulanmagan } from '@/components/crm'
 import { IconArrowLeft, IconPhone } from '@/components/icons'
@@ -97,6 +98,7 @@ export default async function OquvchiProfil({
     { data: tuzatishlar },
     { data: oylar },
     { data: keyingiOylar },
+    { data: muzlatishlarXom },
   ] = await Promise.all([
     supabase
       .from('enrollments')
@@ -131,6 +133,12 @@ export default async function OquvchiProfil({
     // Oyma-oy to'lov holati (0030): Qisman / To'liq / Ortiqcha / Oldindan
     pulKoradi ? supabase.rpc('yozilish_oylari', { p_student: id }) : Promise.resolve({ data: [] }),
     pulKoradi ? supabase.rpc('keyingi_oylar', { p_student: id }) : Promise.resolve({ data: [] }),
+    // Muzlatishlar (0149)
+    supabase
+      .from('muzlatishlar')
+      .select('id, enrollment_id, dan, gacha, sabab, izoh, bekor, bekor_sabab, xato')
+      .eq('student_id', id)
+      .order('dan', { ascending: false }),
   ])
 
   /* Hisobi bormi — email profilda turadi (0012), RLS uni adminga ko'rsatadi */
@@ -177,6 +185,7 @@ export default async function OquvchiProfil({
   }
 
   const yList = (yozilishlar ?? []) as unknown as Yozilish[]
+  const muzlatishlar = (muzlatishlarXom ?? []) as Muzlatish[]
   const bMap = new Map(
     ((balans ?? []) as { enrollment_id: string; hisoblangan: number; tolangan: number; qarz: number }[]).map(
       (b) => [b.enrollment_id, b],
@@ -422,6 +431,17 @@ export default async function OquvchiProfil({
                           <Yuborish kutish="…">Chegirmani saqlash</Yuborish>
                         </form>
                       </details>
+                    )}
+
+                    {(pulKoradi || muzlatishlar.some((m) => m.enrollment_id === y.id)) && (
+                      <MuzlatishBlok
+                        studentId={oquvchi.id}
+                        enrollmentId={y.id}
+                        boshlandi={y.boshlandi}
+                        royxat={muzlatishlar.filter((m) => m.enrollment_id === y.id)}
+                        boshqaradi={otaOnaAdmin}
+                        faol={y.holat !== 'tugagan'}
+                      />
                     )}
 
                     {pulKoradi && (oyList.some((o) => o.enrollment_id === y.id) || keyingi.has(y.id)) && (
