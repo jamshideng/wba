@@ -1,4 +1,3 @@
-import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { talabProfil, getUstoz, adminmi, ustozRejimi } from '@/lib/auth'
 import { woblarChegara } from '@/lib/woblar-chegara'
@@ -12,6 +11,7 @@ import { royxatOl, royxatVariantlari } from '@/lib/royxat'
 import { WoblarLimitKartasi } from '@/components/woblar-limit'
 import type { WoblarLimiti } from '@/lib/woblar-chegara'
 import { guruhUstozsiz } from '@/lib/format'
+import { WoblarReyting } from '@/components/woblar-reyting'
 
 export const metadata = { title: 'Woblar' }
 export const dynamic = 'force-dynamic'
@@ -27,7 +27,7 @@ export const dynamic = 'force-dynamic'
 export default async function Woblr({
   searchParams,
 }: {
-  searchParams: Promise<{ guruh?: string; ok?: string; xato?: string }>
+  searchParams: Promise<{ k?: string; guruh?: string; ok?: string; xato?: string }>
 }) {
   const profil = await talabProfil()
   if (!supabaseSozlanganmi()) return <Ulanmagan nom="Woblar" />
@@ -73,14 +73,11 @@ export default async function Woblr({
 
   return (
     <div className="flex flex-col gap-4 px-5 py-5 lg:px-7">
-      <Sarlavha nom="Woblar" izoh="woblar berish" />
+      <Sarlavha nom="Woblar" izoh="reyting va woblar berish" />
       <Xabar ok={s.ok} xato={s.xato} />
 
-      <p className="rounded-[10px] border border-line bg-surface px-4 py-3 text-[12.5px] text-ink-2">
-        Reyting endi davomat, darsdagi woblar va oylik test bo‘yicha hisoblanadi —{' '}
-        <Link href="/crm/reyting" className="font-semibold text-accent hover:text-brand">Reyting</Link>.
-        Bu yerda berilgan woblar balansga qo‘shiladi, lekin reytingga faqat darsda (davomat ekranida) berilgani kiradi.
-      </p>
+      {/* 02.12 Jamshid: ustozga ham oldingidek — woblar reytingi shu sahifada, berish pastda */}
+      <WoblarReyting profil={profil} s={s} />
 
       {limit && <WoblarLimitKartasi limit={limit} guruh={null} kim="Sizning woblar limitingiz" />}
 
