@@ -34,7 +34,7 @@ export default async function Woblr({
 
   const ustoz = await getUstoz()
   const admin = adminmi(profil.rol)
-  if (!ustoz && !admin) redirect('/crm/reyting')
+  if (!ustoz && !admin) redirect('/crm/woblr/reyting')
 
   const s = await searchParams
   const supabase = await createClient()
