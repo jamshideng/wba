@@ -750,6 +750,23 @@ export type FaceidShaxs = {
   updated_at: string
 }
 
+/** 0152 — v_xodim_otishlar: kunning hamma o'tishlari, tanaffussiz vaqt */
+export type XodimOtish = {
+  kod: string
+  ism: string
+  teacher_id: string | null
+  profile_id: string | null
+  boshqa_xodim_id: number | null
+  sana: string
+  otishlar: string[]
+  soni: number
+  keldi: string
+  ketdi: string
+  umumiy_daqiqa: number | null
+  ichkarida_daqiqa: number | null
+  toq: boolean
+}
+
 /** 0151 — v_xodim_davomat_kun: kuniga birinchi kelish va oxirgi ketish */
 export type XodimDavomatKun = {
   kod: string
@@ -1088,6 +1105,7 @@ export type Database = {
       v_bugungi_darslar: View<BugungiDars>
       v_ustoz_kechikish_oylik: View<UstozKechikishOylik>
       v_xodim_davomat_kun: View<XodimDavomatKun>
+      v_xodim_otishlar: View<XodimOtish>
       v_oylik_natijalar: View<import('./oylik-test').OylikNatija>
       v_arxiv_fanlar: View<ArxivFan>
       v_arxiv_oquvchilar: View<{ student_id: string; fish: string; arxiv_sana: string | null; arxiv_sabab: string | null; qarz: number; guruhlar: string | null; ketish_sababi: string | null }>
