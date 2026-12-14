@@ -156,6 +156,8 @@ export function menyular(rol: UserRole, ustozmi: boolean, farzandlar: MenyuFarza
               ]
             : []),
           { href: '/crm/ustoz-davomati', nom: 'Ustozlar davomati', Icon: IconTeacher, tayyor: true },
+          // 0151 — Face ID terminalidan xodimlar keldi-ketdisi
+          { href: '/crm/xodim-davomati', nom: 'Xodimlar davomati', Icon: IconAttendance, tayyor: true },
           // 0077 — admin va ustozlar nazorati: manager va direktor
           ...(managermi(rol) ? [{ href: '/crm/nazorat', nom: 'Nazorat', Icon: IconAlert, tayyor: true }] : []),
           ...(admin ? [{ href: '/crm/boshqa-xodimlar', nom: 'Boshqa xodimlar', Icon: IconStudents, tayyor: true }] : []),

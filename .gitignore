@@ -53,3 +53,10 @@ supabase/_test_*.sql.out
 
 # LevelUp seed — PII, не коммитим
 levelup-academy/backend/scripts/wba-data.json
+
+# 0151 — Face ID ko'prigi: maxfiy va mahalliy fayllar
+scripts/faceid/sozlamalar.ini
+scripts/faceid/parol.dat
+scripts/faceid/holat.json
+scripts/faceid/faceid.log*
+scripts/faceid/__pycache__/

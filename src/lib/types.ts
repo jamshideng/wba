@@ -738,6 +738,31 @@ export type BoshqaXodim = {
   updated_at: string
 }
 
+/** 0151 — Face ID terminalidagi xodim raqami (WBAX001) */
+export type FaceidShaxs = {
+  kod: string
+  ism: string
+  teacher_id: string | null
+  profile_id: string | null
+  boshqa_xodim_id: number | null
+  faol: boolean
+  created_at: string
+  updated_at: string
+}
+
+/** 0151 — v_xodim_davomat_kun: kuniga birinchi kelish va oxirgi ketish */
+export type XodimDavomatKun = {
+  kod: string
+  ism: string
+  teacher_id: string | null
+  profile_id: string | null
+  boshqa_xodim_id: number | null
+  sana: string
+  keldi: string
+  ketdi: string
+  soni: number
+}
+
 /** davomat_saqla() qaytaradigan natija */
 export type DavomatNatija = {
   dars_id: string
@@ -1030,6 +1055,10 @@ export type Database = {
       }>
       maosh_oylar: Table<{ davr: string; holat: 'tasdiqlangan'; tasdiqladi: string | null; tasdiqlangan_at: string }>
       boshqa_xodimlar: Table<BoshqaXodim>
+      // 0151 — Face ID terminali (xodimlar davomati)
+      faceid_shaxs: Table<FaceidShaxs>
+      faceid_hodisa: Table<{ id: number; qurilma: string; serial_no: number; kod: string; vaqt: string; qabul: string }>
+      faceid_qurilma: Table<{ qurilma: string; oxirgi_aloqa: string; oxirgi_serial: number | null; holat: Record<string, unknown> }>
       oquvchi_takror_emas: Table<{ a: string; b: string; belgiladi: string | null; created_at: string }>
       royxatlar: Table<{ tur: string; kalit: string; nom: string; tartib: number; faol: boolean; tizim: boolean; created_at: string }>
       dam_kunlar: Table<{ sana: string; sabab: string; kiritdi: string | null; created_at: string }>
@@ -1058,6 +1087,7 @@ export type Database = {
       v_monthly_income: View<MonthlyIncome>
       v_bugungi_darslar: View<BugungiDars>
       v_ustoz_kechikish_oylik: View<UstozKechikishOylik>
+      v_xodim_davomat_kun: View<XodimDavomatKun>
       v_oylik_natijalar: View<import('./oylik-test').OylikNatija>
       v_arxiv_fanlar: View<ArxivFan>
       v_arxiv_oquvchilar: View<{ student_id: string; fish: string; arxiv_sana: string | null; arxiv_sabab: string | null; qarz: number; guruhlar: string | null; ketish_sababi: string | null }>
