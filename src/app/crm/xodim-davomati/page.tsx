@@ -10,8 +10,8 @@ import { SanaKiritish } from '@/components/sana-kiritish'
 import { IconAlert, IconAttendance, IconStudents } from '@/components/icons'
 import { bugunToshkent, davrNomi, joriyDavr, sana as sanaFormat } from '@/lib/format'
 import { davrOqi, sanaOqi } from '@/lib/kiritish'
-import { aloqaHolati, davomiylik, ishDaqiqa, oylikJamlanma, soatToshkent } from '@/lib/xodim-davomat'
-import type { FaceidShaxs, XodimDavomatKun } from '@/lib/types'
+import { aloqaHolati, davomiylik, oylikJamlanma, otishTuri, soatToshkent } from '@/lib/xodim-davomat'
+import type { FaceidShaxs, XodimOtish } from '@/lib/types'
 import { shaxsQosh, shaxsHolat } from './actions'
 
 export const metadata = { title: 'Xodimlar davomati' }
@@ -43,15 +43,15 @@ export default async function XodimDavomati({
 
   const supabase = await createClient()
   const [{ data: oyData }, { data: kunData }, { data: shaxslar }, { data: qurilmalar }] = await Promise.all([
-    supabase.from('v_xodim_davomat_kun').select('*').gte('sana', `${davr}-01`).lte('sana', oyOxiri(davr)).limit(5000),
-    supabase.from('v_xodim_davomat_kun').select('*').eq('sana', kun),
+    supabase.from('v_xodim_otishlar').select('*').gte('sana', `${davr}-01`).lte('sana', oyOxiri(davr)).limit(5000),
+    supabase.from('v_xodim_otishlar').select('*').eq('sana', kun),
     supabase.from('faceid_shaxs').select('*').order('kod'),
     supabase.from('faceid_qurilma').select('qurilma, oxirgi_aloqa, holat').order('oxirgi_aloqa', { ascending: false }),
   ])
 
   const sList = (shaxslar ?? []) as FaceidShaxs[]
-  const oy = (oyData ?? []) as XodimDavomatKun[]
-  const kunlik = new Map(((kunData ?? []) as XodimDavomatKun[]).map((k) => [k.kod, k]))
+  const oy = (oyData ?? []) as XodimOtish[]
+  const kunlik = new Map(((kunData ?? []) as XodimOtish[]).map((k) => [k.kod, k]))
   const faollar = sList.filter((x) => x.faol)
   // Saytda hali bog'lanmagan, lekin terminalda bor raqamlar ham ko'rinsin
   const kunQatorlar = [
@@ -86,7 +86,7 @@ export default async function XodimDavomati({
 
   return (
     <div className="flex flex-col gap-4 px-5 py-5 lg:px-7">
-      <Sarlavha nom="Xodimlar davomati" izoh="Face ID terminalidan — birinchi o‘tish kelish, oxirgisi ketish deb olinadi" />
+      <Sarlavha nom="Xodimlar davomati" izoh="Face ID terminalidan — o‘tishlar navbat bilan kirish va chiqish deb olinadi; 1 daqiqa ichidagi takror bitta sanaladi" />
       <Xabar ok={s.ok} xato={s.xato} />
 
       {aloqa !== 'yaxshi' && (
@@ -133,15 +133,34 @@ export default async function XodimDavomati({
             ) : (
               <table className="w-full text-[13.5px]">
                 <thead className="text-left text-[12px] text-ink-3">
-                  <tr><th className="px-2 py-2">Xodim</th><th className="px-2 py-2">Keldi</th><th className="px-2 py-2">Ketdi</th><th className="px-2 py-2">Ish vaqti</th></tr>
+                  <tr>
+                    <th className="px-2 py-2">Xodim</th><th className="px-2 py-2">Keldi</th><th className="px-2 py-2">Ketdi</th>
+                    <th className="px-2 py-2">Umumiy</th><th className="px-2 py-2">Tanaffussiz</th><th className="px-2 py-2">O‘tishlar</th>
+                  </tr>
                 </thead>
                 <tbody>
                   {kunQatorlar.map(({ kod, ism, k }) => (
-                    <tr key={kod} className="border-t border-line">
+                    <tr key={kod} className="border-t border-line align-top">
                       <td className="px-2 py-2.5"><div className="font-semibold">{ism}</div><div className="text-[11.5px] text-ink-3">{kod}</div></td>
                       <td className="px-2 py-2.5">{k ? soatToshkent(k.keldi) : <Badge ton="jim">kelmagan</Badge>}</td>
                       <td className="px-2 py-2.5">{k ? (k.soni > 1 ? soatToshkent(k.ketdi) : <span className="text-ink-3">yozilmagan</span>) : '—'}</td>
-                      <td className="px-2 py-2.5">{k ? davomiylik(ishDaqiqa(k)) : '—'}</td>
+                      <td className="px-2 py-2.5">{k ? davomiylik(k.umumiy_daqiqa) : '—'}</td>
+                      <td className="px-2 py-2.5">
+                        {k ? davomiylik(k.ichkarida_daqiqa) : '—'}
+                        {k && k.toq && k.soni > 1 ? <div className="text-[11.5px] text-ink-3">oxirgi chiqish yo‘q</div> : null}
+                      </td>
+                      <td className="px-2 py-2.5">
+                        {k ? (
+                          <details>
+                            <summary className="min-h-9 cursor-pointer text-[12.5px] text-ink-2">{k.soni} marta</summary>
+                            <ol className="mt-1 flex flex-col gap-0.5 text-[12.5px]">
+                              {k.otishlar.map((v, i) => (
+                                <li key={v}>{soatToshkent(v)} <span className="text-ink-3">— {otishTuri(i)}</span></li>
+                              ))}
+                            </ol>
+                          </details>
+                        ) : '—'}
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -158,14 +177,15 @@ export default async function XodimDavomati({
             ) : (
               <table className="w-full text-[13.5px]">
                 <thead className="text-left text-[12px] text-ink-3">
-                  <tr><th className="px-2 py-2">Xodim</th><th className="px-2 py-2">Kun</th><th className="px-2 py-2">Jami</th></tr>
+                  <tr><th className="px-2 py-2">Xodim</th><th className="px-2 py-2">Kun</th><th className="px-2 py-2">Umumiy</th><th className="px-2 py-2">Tanaffussiz</th></tr>
                 </thead>
                 <tbody>
                   {jamlanma.map((x) => (
                     <tr key={x.kod} className="border-t border-line">
                       <td className="px-2 py-2.5 font-semibold">{x.ism}</td>
-                      <td className="px-2 py-2.5">{x.kunlar}{x.toliqsiz ? <span className="text-ink-3"> ({x.toliqsiz} ta ketishsiz)</span> : null}</td>
-                      <td className="px-2 py-2.5">{davomiylik(x.daqiqa)}</td>
+                      <td className="px-2 py-2.5">{x.kunlar}{x.toliqsiz ? <span className="text-ink-3"> ({x.toliqsiz} ta chiqishsiz)</span> : null}</td>
+                      <td className="px-2 py-2.5">{davomiylik(x.umumiy)}</td>
+                      <td className="px-2 py-2.5">{davomiylik(x.ichkarida)}</td>
                     </tr>
                   ))}
                 </tbody>
