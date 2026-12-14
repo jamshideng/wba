@@ -1,6 +1,6 @@
 # Face ID ko'prigi — o'rnatish (Windows 7)
 
-Terminal (Hikvision DS-K1T343MWX, `192.168.0.146`, WBA Wi-Fi) → shu kompyuter →
+Terminal (Hikvision DS-K1T343MWX, `192.168.0.149`, routerga kabel bilan (Wi-Fi'da qurilmalar bir-birini ko'rmaydi)) → shu kompyuter →
 wbalc.uz `/crm/xodim-davomati`. Terminalga hech narsa yozilmaydi; ENWIN (ISUP,
 o'quvchilar) o'z holicha qoladi.
 
@@ -16,7 +16,7 @@ o'quvchilar) o'z holicha qoladi.
 - O'rnatishda **Add Python 3.8 to PATH** belgisi.
 - `cmd` → `py -3.8 --version` → `Python 3.8.10`
 - `py -3.8 -m pip install requests`
-- `ping 192.168.0.146` → `Reply from …`
+- `ping 192.168.0.149` → `Ответ от 192.168.0.149: число байт=32`
 
 ## 2. Dastur
 1. `faceid` papkasini `C:\WBA\faceid` ga ko'chiring (shu 4 fayl).
@@ -45,5 +45,5 @@ o'quvchilar) o'z holicha qoladi.
 - `sozlamalar.ini`, `parol.dat`, `holat.json`, `faceid.log` git'ga tushmaydi.
 - `faceid_sir` bilan faqat WBAX hodisa qo'shish mumkin — o'qish, o'chirish yo'q.
   Sir sizib ketsa: Supabase Vault'da `faceid_sir` ni almashtiring va ini'ga yangisini yozing.
-- IP o'zgarsa (router qayta yoqilganda): routerda 192.168.0.146 ni terminalga
-  biriktirib qo'ying (DHCP reservation) yoki ini'dagi `manzil` ni yangilang.
+- IP o'zgarsa (router qayta yoqilganda): routerda terminal IP manzilini
+  biriktirib qo'ying (hozir .149) (DHCP reservation) yoki ini'dagi `manzil` ni yangilang.
