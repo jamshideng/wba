@@ -60,3 +60,4 @@ scripts/faceid/parol.dat
 scripts/faceid/holat.json
 scripts/faceid/faceid.log*
 scripts/faceid/__pycache__/
+scripts/faceid/rasm/*.jpg
