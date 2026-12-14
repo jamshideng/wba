@@ -38,7 +38,7 @@ except ImportError:  # pragma: no cover
     print("requests o'rnatilmagan. Buyruq: py -3.8 -m pip install requests")
     sys.exit(1)
 
-VERSIYA = "1.0"
+VERSIYA = "1.1"
 PAPKA = os.path.dirname(os.path.abspath(__file__))
 SOZLAMA = os.path.join(PAPKA, "sozlamalar.ini")
 PAROL_FAYL = os.path.join(PAPKA, "parol.dat")
@@ -130,15 +130,40 @@ def vaqt_oqi(s):
 # ------------------------------------------------------------------
 #  Terminal (ISAPI) — faqat o'qish
 # ------------------------------------------------------------------
+class _DigestSorovsiz(HTTPDigestAuth):
+    """Ba'zi Hikvision proshivkalari digest 'uri' ichida ?format=json ni qabul qilmaydi."""
+    def build_digest_header(self, method, url):
+        return super().build_digest_header(method, url.split("?", 1)[0])
+
+
 class Terminal:
+    """Har so'rovga yangi digest (eski nonce qayta ishlatilmaydi). 401 bo'lsa — uri'siz variant."""
+
     def __init__(self, manzil, foydalanuvchi, parol):
         self.asos = "http://%s" % manzil.strip().rstrip("/")
+        self.foyd, self.parol = foydalanuvchi, parol
+        self.sorovsiz = False  # 401 dan keyin topilgan variant eslab qolinadi
         self.s = requests.Session()
-        self.s.auth = HTTPDigestAuth(foydalanuvchi, parol)
+
+    def _auth(self, sorovsiz):
+        return (_DigestSorovsiz if sorovsiz else HTTPDigestAuth)(self.foyd, self.parol)
+
+    def _so(self, method, yol, **kw):
+        url = self.asos + yol
+        r = self.s.request(method, url, auth=self._auth(self.sorovsiz), timeout=kw.pop("timeout", 20), **kw)
+        if r.status_code == 401 and "?" in yol:
+            r2 = self.s.request(method, url, auth=self._auth(not self.sorovsiz), timeout=20, **kw)
+            if r2.status_code != 401:
+                self.sorovsiz = not self.sorovsiz
+                log.info("Terminal digest varianti: %s", "uri so'rovsiz" if self.sorovsiz else "oddiy")
+                r = r2
+        if r.status_code == 401:
+            log.warning("401: %s | %s", r.headers.get("WWW-Authenticate", "-")[:160], r.text[:300].replace("\n", " "))
+        r.raise_for_status()
+        return r
 
     def seriya(self):
-        r = self.s.get(self.asos + "/ISAPI/System/deviceInfo", timeout=10)
-        r.raise_for_status()
+        r = self._so("GET", "/ISAPI/System/deviceInfo", timeout=10)
         root = ET.fromstring(r.content)
         for el in root.iter():
             if el.tag.split("}")[-1] == "serialNumber" and el.text:
@@ -154,8 +179,7 @@ class Terminal:
                 "searchID": qidiruv, "searchResultPosition": pos, "maxResults": 30,
                 "major": 5, "minor": 0, "startTime": iso(dan), "endTime": iso(gacha),
             }}
-            r = self.s.post(self.asos + "/ISAPI/AccessControl/AcsEvent?format=json", json=tana, timeout=20)
-            r.raise_for_status()
+            r = self._so("POST", "/ISAPI/AccessControl/AcsEvent?format=json", json=tana)
             ac = r.json().get("AcsEvent", {})
             royxat = ac.get("InfoList") or []
             for h in royxat:
@@ -181,8 +205,7 @@ class Terminal:
                 "searchID": str(uuid.uuid4()), "searchResultPosition": 0, "maxResults": 30,
                 "EmployeeNoList": [{"employeeNo": k} for k in bolak],
             }}
-            r = self.s.post(self.asos + "/ISAPI/AccessControl/UserInfo/Search?format=json", json=tana, timeout=20)
-            r.raise_for_status()
+            r = self._so("POST", "/ISAPI/AccessControl/UserInfo/Search?format=json", json=tana)
             for u in (r.json().get("UserInfoSearch", {}).get("UserInfo") or []):
                 bor.add(str(u.get("employeeNo", "")).upper())
         return bor
@@ -222,6 +245,7 @@ def sikl(cfg):
     h = holat_oqi()
     qurilma = h.get("qurilma") or cfg.get("terminal", "nom", fallback="WBA-TERMINAL")
     oxirgi_tekshiruv, yoq = 0.0, []
+    ketma_ket_401 = 0
 
     while True:
         holat = {"versiya": VERSIYA, "terminal": "ok"}
@@ -242,6 +266,12 @@ def sikl(cfg):
                 oxirgi_tekshiruv = time.time()
                 if yoq:
                     log.warning("Terminalda yo'q xodimlar: %s", ", ".join(yoq))
+        except requests.HTTPError as e:
+            kod = e.response.status_code if e.response is not None else 0
+            holat = {"versiya": VERSIYA, "terminal": "ruxsat_yoq" if kod in (401, 403) else "javob_yoq", "xato": "HTTP %s" % kod}
+            log.warning("Terminal rad etdi: %s", e)
+            if kod in (401, 403):
+                ketma_ket_401 += 1
         except requests.RequestException as e:
             holat = {"versiya": VERSIYA, "terminal": "javob_yoq", "xato": type(e).__name__}
             log.warning("Terminal javob bermadi: %s", e)
@@ -267,7 +297,10 @@ def sikl(cfg):
             # Saytga yetmadi — "oxirgi" o'zgarmaydi, keyingi siklda qayta yuboriladi
             log.warning("Saytga yuborib bo'lmadi: %s", e)
 
-        time.sleep(SIKL_SONIYA)
+        if holat["terminal"] == "ok":
+            ketma_ket_401 = 0
+        # Hikvision ko'p xato kirishdan keyin IP'ni bloklaydi — 3 marta 401 dan keyin 10 daqiqa kutamiz
+        time.sleep(600 if ketma_ket_401 >= 3 else SIKL_SONIYA)
 
 
 def main():
@@ -281,6 +314,16 @@ def main():
         raise SystemExit("sozlamalar.ini topilmadi. sozlamalar.namuna.ini dan nusxa oling va to'ldiring.")
     cfg = configparser.ConfigParser()
     cfg.read(SOZLAMA, encoding="utf-8")
+    if "--tekshir" in sys.argv:
+        t = Terminal(cfg.get("terminal", "manzil"), cfg.get("terminal", "foydalanuvchi", fallback="admin"), parol_ol(cfg))
+        for nom, fn in (("deviceInfo", t.seriya),
+                        ("hodisalar (oxirgi 1 kun)", lambda: len(t.hodisalar(dt.datetime.now(TOSHKENT) - dt.timedelta(days=1), dt.datetime.now(TOSHKENT)))),
+                        ("xodim qidirish", lambda: sorted(t.bor_xodimlar(["WBAX001"])))):
+            try:
+                log.info("OK  %s: %s", nom, fn())
+            except Exception as e:  # noqa: BLE001
+                log.info("XATO %s: %s", nom, e)
+        return
     if len(cfg.get("sayt", "faceid_sir", fallback="")) < 32:
         raise SystemExit("sozlamalar.ini: faceid_sir kamida 32 belgi bo'lsin.")
     log.info("Face ID ko'prigi %s ishga tushdi.", VERSIYA)
