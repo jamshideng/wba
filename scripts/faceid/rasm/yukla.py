@@ -93,7 +93,10 @@ def main():
         input("Enter — chiqish"); return
 
     reja = []
+    tanlangan = [k.upper() for k in sys.argv[1:] if k.upper().startswith("WBAX")]
     for kod, ism in XODIMLAR:
+        if tanlangan and kod not in tanlangan:
+            continue
         u = t.xodim(kod)
         yuzi = int((u or {}).get("numOfFace", 0) or 0)
         rasm = os.path.join(PAPKA, kod + ".jpg")
@@ -123,5 +126,20 @@ def main():
     input("Enter — chiqish")
 
 
+class _Ikki:
+    """Ekranga ham, yukla.log ga ham yozadi (parol yozilmaydi — getpass ekranga chiqarmaydi)."""
+    def __init__(self, a, b): self.a, self.b = a, b
+    def write(self, x): self.a.write(x); self.b.write(x); self.b.flush()
+    def flush(self): self.a.flush(); self.b.flush()
+
+
 if __name__ == "__main__":
-    main()
+    import traceback
+    jurnal = open(os.path.join(PAPKA, "yukla.log"), "a", encoding="utf-8")
+    sys.stdout = _Ikki(sys.stdout, jurnal)
+    try:
+        main()
+    except Exception:
+        print("\nXATO:")
+        traceback.print_exc(file=sys.stdout)
+        input("\nShu oynani rasmga oling, keyin Enter — chiqish")
