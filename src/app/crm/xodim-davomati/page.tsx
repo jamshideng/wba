@@ -307,12 +307,20 @@ export default async function XodimDavomati({
                     <div className="text-[13.5px]">
                       <b>{x.kod}</b> · {x.ism} {x.faol ? null : <Badge ton="jim">nofaol</Badge>}
                     </div>
-                    <form action={shaxsHolat}>
-                      <input type="hidden" name="qaytish" value={yol} />
-                      <input type="hidden" name="kod" value={x.kod} />
-                      <input type="hidden" name="faol" value={x.faol ? '0' : '1'} />
-                      <Yuborish tur={x.faol ? 'xavfli' : 'asosiy'}>{x.faol ? 'Nofaol qilish' : 'Faollashtirish'}</Yuborish>
-                    </form>
+                    {/* Kichik "Amallar" — bosilganda ochiladi (Jamshid, 15.12) */}
+                    <details className="relative inline-block text-left">
+                      <summary className="flex min-h-9 cursor-pointer list-none items-center rounded-[8px] border border-line px-2.5 text-[12px] text-ink-2 hover:text-ink">
+                        Amallar ▾
+                      </summary>
+                      <div className="absolute right-0 z-10 mt-1 w-48 rounded-[10px] border border-line bg-surface p-2 shadow-xl">
+                        <form action={shaxsHolat}>
+                          <input type="hidden" name="qaytish" value={yol} />
+                          <input type="hidden" name="kod" value={x.kod} />
+                          <input type="hidden" name="faol" value={x.faol ? '0' : '1'} />
+                          <Yuborish tur={x.faol ? 'xavfli' : 'asosiy'} className="w-full">{x.faol ? 'Nofaol qilish' : 'Faollashtirish'}</Yuborish>
+                        </form>
+                      </div>
+                    </details>
                   </li>
                 ))}
               </ul>
