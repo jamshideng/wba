@@ -11,8 +11,8 @@ import { IconAlert, IconAttendance, IconStudents } from '@/components/icons'
 import { bugunToshkent, davrNomi, joriyDavr, sana as sanaFormat } from '@/lib/format'
 import { davrOqi, sanaOqi } from '@/lib/kiritish'
 import { aloqaHolati, davomiylik, oylikJamlanma, otishTuri, soatToshkent } from '@/lib/xodim-davomat'
-import type { FaceidShaxs, XodimOtish } from '@/lib/types'
-import { shaxsQosh, shaxsHolat } from './actions'
+import type { FaceidKechikish, FaceidShaxs, XodimOtish } from '@/lib/types'
+import { shaxsQosh, shaxsHolat, kechikishHal } from './actions'
 
 export const metadata = { title: 'Xodimlar davomati' }
 export const dynamic = 'force-dynamic'
@@ -49,7 +49,27 @@ export default async function XodimDavomati({
     supabase.from('faceid_qurilma').select('qurilma, oxirgi_aloqa, holat').order('oxirgi_aloqa', { ascending: false }),
   ])
 
+  // 0153 — kechikish takliflari: ko'rib chiqilmaganlar (14 kun) va oxirgi ko'rilganlar
+  const ikkiHafta = new Date(Date.now() - 14 * 864e5).toLocaleDateString('en-CA', { timeZone: 'Asia/Tashkent' })
+  const [{ data: takliflar }, { data: korilgan }] = await Promise.all([
+    supabase.from('faceid_kechikish').select('*').in('holat', ['kutilmoqda', 'otmagan']).gte('sana', ikkiHafta)
+      .order('sana', { ascending: false }).order('reja'),
+    supabase.from('faceid_kechikish').select('*').in('holat', ['tasdiqlandi', 'rad', 'qolda_bor'])
+      .order('korib_chiqilgan', { ascending: false, nullsFirst: false }).limit(8),
+  ])
+  const tList = (takliflar ?? []) as FaceidKechikish[]
+  const kList = (korilgan ?? []) as FaceidKechikish[]
+  const guruhIdlar = [...new Set([...tList, ...kList].map((t) => t.group_id).filter(Boolean))] as string[]
+  const { data: guruhlar } = guruhIdlar.length
+    ? await supabase.from('groups').select('id, nom').in('id', guruhIdlar)
+    : { data: [] as { id: string; nom: string }[] }
+  const guruhNomi = new Map(((guruhlar ?? []) as { id: string; nom: string }[]).map((g) => [g.id, g.nom]))
+
   const sList = (shaxslar ?? []) as FaceidShaxs[]
+  const ismi = (kod: string) => sList.find((x) => x.kod === kod)?.ism ?? kod
+  const HOLAT_NOMI: Record<FaceidKechikish['holat'], string> = {
+    kutilmoqda: 'kutilmoqda', otmagan: 'o‘tmagan', tasdiqlandi: 'tasdiqlandi', rad: 'rad etildi', qolda_bor: 'qo‘lda yozilgan',
+  }
   const oy = (oyData ?? []) as XodimOtish[]
   const kunlik = new Map(((kunData ?? []) as XodimOtish[]).map((k) => [k.kod, k]))
   const faollar = sList.filter((x) => x.faol)
@@ -108,6 +128,67 @@ export default async function XodimDavomati({
           <b>Terminalda yo‘q xodimlar:</b> {yoqXodimlar.join(', ')}. Ular terminaldan o‘chib ketgan — qayta kiriting.
         </Card>
       )}
+
+
+      <Card className="flex flex-col">
+        <CardHeader title="Kechikish takliflari" meta={tList.length ? `${tList.length} ta ko‘rib chiqilmagan` : 'hammasi ko‘rilgan'} />
+        <div className="flex flex-col gap-2 px-5 pb-5">
+          <p className="text-[12.5px] leading-relaxed text-ink-3">
+            Face ID: ustozning kundagi birinchi o‘tishi birinchi darsi boshlanishi bilan solishtiriladi (Muhammadamin — 08:30).
+            Tasdiqlansa Ustozlar davomatiga yoziladi va jarima avtomatik hisoblanadi. Shu kunga qo‘lda yozilgan bo‘lsa — ikkinchi marta yozilmaydi.
+          </p>
+          {tList.length === 0 ? (
+            <Empty>Ko‘rib chiqiladigan kechikish yo‘q.</Empty>
+          ) : (
+            <ul className="flex flex-col divide-y divide-line rounded-[10px] border border-line">
+              {tList.map((t) => (
+                <li key={t.id} className="flex flex-wrap items-center justify-between gap-3 px-3 py-2.5">
+                  <div className="text-[13.5px]">
+                    <b>{ismi(t.kod)}</b> · {sanaFormat(t.sana)} ·{' '}
+                    {t.holat === 'otmagan' ? (
+                      <span>{t.reja.slice(0, 5)} da {t.teacher_id ? 'dars' : 'ish'} — <Badge ton="jim">terminaldan o‘tmagan</Badge></span>
+                    ) : (
+                      <span>
+                        <Badge ton="brand">{t.daqiqa} daq kechikdi</Badge>{' '}
+                        {t.teacher_id ? 'dars' : 'ish'} {t.reja.slice(0, 5)}, o‘tdi {soatToshkent(t.keldi)}
+                      </span>
+                    )}
+                    {t.group_id ? <div className="text-[11.5px] text-ink-3">{guruhNomi.get(t.group_id) ?? t.group_id}</div> : null}
+                  </div>
+                  <div className="flex gap-2">
+                    {t.holat === 'kutilmoqda' && (
+                      <form action={kechikishHal}>
+                        <input type="hidden" name="qaytish" value={yol} />
+                        <input type="hidden" name="id" value={t.id} />
+                        <input type="hidden" name="tasdiq" value="1" />
+                        <Yuborish>Tasdiqlash</Yuborish>
+                      </form>
+                    )}
+                    <form action={kechikishHal}>
+                      <input type="hidden" name="qaytish" value={yol} />
+                      <input type="hidden" name="id" value={t.id} />
+                      <input type="hidden" name="tasdiq" value="0" />
+                      <Yuborish tur="xavfli">{t.holat === 'otmagan' ? 'Yopish' : 'Rad etish'}</Yuborish>
+                    </form>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+          {kList.length > 0 && (
+            <details>
+              <summary className="min-h-9 cursor-pointer text-[12.5px] text-ink-2">Oxirgi ko‘rib chiqilganlar</summary>
+              <ul className="mt-1 flex flex-col gap-1 text-[12.5px]">
+                {kList.map((t) => (
+                  <li key={t.id}>
+                    {sanaFormat(t.sana)} · {ismi(t.kod)} · {t.daqiqa != null ? `${t.daqiqa} daq` : 'o‘tmagan'} — {HOLAT_NOMI[t.holat]}
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
+        </div>
+      </Card>
 
       <JonliForma className="flex flex-wrap items-end gap-2.5">
         <Maydon nom="Kun">

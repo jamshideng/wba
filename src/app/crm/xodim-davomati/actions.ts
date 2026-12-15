@@ -53,3 +53,23 @@ export async function shaxsHolat(fd: FormData) {
   revalidatePath(YOL)
   redirect(xabarliYol(yol, { ok: faol ? `${kod} qayta faol.` : `${kod} nofaol qilindi.` }))
 }
+
+/** Face ID kechikish taklifi (0153): tasdiqlansa ustoz kechikishiga yoziladi (jarima 0100). */
+export async function kechikishHal(fd: FormData) {
+  await talabRol('admin', 'direktor', 'qabulxona')
+  const yol = qaytish(fd)
+  const id = Number(fd.get('id'))
+  const tasdiq = fd.get('tasdiq') === '1'
+  if (!Number.isInteger(id) || id <= 0) redirect(yol)
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('faceid_kechikish_hal', { p_id: id, p_tasdiq: tasdiq })
+  if (error) redirect(xabarliYol(yol, { xato: xatoMatni(error) }))
+  revalidatePath(YOL)
+  revalidatePath('/crm/ustoz-davomati')
+  const javob: Record<string, string> = {
+    tasdiqlandi: 'Tasdiqlandi — kechikish Ustozlar davomatiga yozildi.',
+    rad: 'Rad etildi.',
+    qolda_bor: 'Bu kunga kechikish qo‘lda yozilgan ekan — ikkinchi marta yozilmadi.',
+  }
+  redirect(xabarliYol(yol, { ok: javob[String(data)] ?? 'Allaqachon ko‘rib chiqilgan.' }))
+}

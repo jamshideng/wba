@@ -43,6 +43,11 @@ export async function kechikishQosh(fd: FormData) {
   const ustoz = (g?.teacher_id as string | null) ?? null
   if (!ustoz) redirect(xabarliYol(yol, { xato: 'Bu guruhga ustoz biriktirilmagan — avval guruhga ustoz biriktiring.' }))
 
+  // 0153: shu kunga Face ID kechikishi tasdiqlangan bo'lsa — ikki marta yozilmaydi
+  const { data: faceid } = await supabase
+    .from('ustoz_kechikish').select('id').eq('teacher_id', ustoz!).eq('sana', t.sana).like('sabab', 'Face ID:%').limit(1)
+  if (faceid && faceid.length) redirect(xabarliYol(yol, { xato: 'Bu kunga ustozning Face ID kechikishi allaqachon tasdiqlangan — ikki marta yozilmaydi.' }))
+
   const { error } = await supabase.from('ustoz_kechikish').insert({ ...t, group_id: guruh!, teacher_id: ustoz! })
   if (error) redirect(xabarliYol(yol, { xato: xatoMatni(error) }))
   tugat(yol, `Kechikish yozildi: ${t.daqiqa} daqiqa.`)

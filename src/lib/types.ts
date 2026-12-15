@@ -750,6 +750,25 @@ export type FaceidShaxs = {
   updated_at: string
 }
 
+/** 0153 — Face ID kechikish taklifi */
+export type FaceidKechikish = {
+  id: number
+  sana: string
+  kod: string
+  teacher_id: string | null
+  profile_id: string | null
+  group_id: string | null
+  reja: string
+  keldi: string | null
+  daqiqa: number | null
+  holat: 'kutilmoqda' | 'tasdiqlandi' | 'rad' | 'qolda_bor' | 'otmagan'
+  kechikish_id: string | null
+  korib_chiqdi: string | null
+  korib_chiqilgan: string | null
+  xabar_yuborildi: boolean
+  created_at: string
+}
+
 /** 0152 — v_xodim_otishlar: kunning hamma o'tishlari, tanaffussiz vaqt */
 export type XodimOtish = {
   kod: string
@@ -1076,6 +1095,7 @@ export type Database = {
       faceid_shaxs: Table<FaceidShaxs>
       faceid_hodisa: Table<{ id: number; qurilma: string; serial_no: number; kod: string; vaqt: string; qabul: string }>
       faceid_qurilma: Table<{ qurilma: string; oxirgi_aloqa: string; oxirgi_serial: number | null; holat: Record<string, unknown> }>
+      faceid_kechikish: Table<FaceidKechikish>
       oquvchi_takror_emas: Table<{ a: string; b: string; belgiladi: string | null; created_at: string }>
       royxatlar: Table<{ tur: string; kalit: string; nom: string; tartib: number; faol: boolean; tizim: boolean; created_at: string }>
       dam_kunlar: Table<{ sana: string; sabab: string; kiritdi: string | null; created_at: string }>
@@ -1117,6 +1137,10 @@ export type Database = {
       ustoz_cv_tasdiqla: { Args: { p_teacher: string }; Returns: { tg: import('./ustoz-profil-xabar').TgManzil[] } }
       ustoz_cv_qaytar: { Args: { p_teacher: string; p_izoh: string }; Returns: { tg: import('./ustoz-profil-xabar').TgManzil[] } }
       ustoz_cv_nusxa: { Args: { p_teacher: string }; Returns: Record<string, unknown> | null }
+      faceid_kechikish_hal: { Args: { p_id: number; p_tasdiq: boolean }; Returns: string }
+      faceid_kechikish_yig: { Args: Record<string, never>; Returns: number }
+      faceid_xabarlar: { Args: Record<string, never>; Returns: string[] }
+      faceid_chatlar: { Args: Record<string, never>; Returns: number[] }
       ommaviy_ustozlar: { Args: { p_slug?: string | null }; Returns: import('./ustoz-profil').OmmaviyUstoz[] }
       lid_xato_belgila: { Args: { p_lid: string; p_sabab: string }; Returns: undefined }
       lid_xato_qaytar: { Args: { p_lid: string }; Returns: undefined }
