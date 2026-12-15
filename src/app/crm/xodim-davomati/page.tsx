@@ -278,7 +278,11 @@ export default async function XodimDavomati({
 
       {admin && (
         <Card className="flex flex-col">
-          <CardHeader title="Terminal raqamlari" meta={`${sList.length} ta`} />
+          {/* Yopiq turadi — kerak bo'lsa ochiladi (Jamshid, 15.12) */}
+          <details>
+          <summary className="cursor-pointer px-5 py-3.5 font-[family-name:var(--font-display)] text-[15px] font-bold marker:text-[12px] marker:font-normal marker:text-ink-3">
+            Terminal raqamlari <span className="ml-1 text-[12px] font-normal text-ink-3">{sList.length} ta</span>
+          </summary>
           <div className="flex flex-col gap-3 px-5 pb-5">
             <p className="text-[12.5px] leading-relaxed text-ink-3">
               Xodim terminalga aynan shu raqam bilan kiritiladi (Shaxs → qo‘shish → Xodim raqami). Faqat WBAX bilan
@@ -308,16 +312,14 @@ export default async function XodimDavomati({
                       <b>{x.kod}</b> · {x.ism} {x.faol ? null : <Badge ton="jim">nofaol</Badge>}
                     </div>
                     {/* Kichik "Amallar" — bosilganda ochiladi (Jamshid, 15.12) */}
-                    <details className="relative inline-block text-left">
-                      <summary className="flex min-h-9 cursor-pointer list-none items-center rounded-[8px] border border-line px-2.5 text-[12px] text-ink-2 hover:text-ink">
-                        Amallar ▾
-                      </summary>
-                      <div className="absolute right-0 z-10 mt-1 w-48 rounded-[10px] border border-line bg-surface p-2 shadow-xl">
+                    <details className="text-right">
+                      <summary className="cursor-pointer text-[12px] text-ink-3 hover:text-ink">Amallar</summary>
+                      <div className="mt-1.5">
                         <form action={shaxsHolat}>
                           <input type="hidden" name="qaytish" value={yol} />
                           <input type="hidden" name="kod" value={x.kod} />
                           <input type="hidden" name="faol" value={x.faol ? '0' : '1'} />
-                          <Yuborish tur={x.faol ? 'xavfli' : 'asosiy'} className="w-full">{x.faol ? 'Nofaol qilish' : 'Faollashtirish'}</Yuborish>
+                          <Yuborish tur={x.faol ? 'xavfli' : 'asosiy'}>{x.faol ? 'Nofaol qilish' : 'Faollashtirish'}</Yuborish>
                         </form>
                       </div>
                     </details>
@@ -326,6 +328,7 @@ export default async function XodimDavomati({
               </ul>
             )}
           </div>
+          </details>
         </Card>
       )}
     </div>
