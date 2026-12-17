@@ -1311,7 +1311,13 @@ begin
   exception when others then if sqlerrm like 'XATO%' then raise; end if;
   end;
 
-  -- Bekor: woblar va ombor qaytadi
+  -- 0156: o'quvchi o'zi bekor qila olmaydi; admin bekor qiladi — woblar va ombor qaytadi
+  begin
+    perform market_bekor(v_kod, null);
+    raise exception 'XATO: 0156 — o''quvchi buyurtmani o''zi bekor qildi (woblar qaytdi)';
+  exception when others then if sqlerrm like 'XATO%' then raise; end if;
+  end;
+  perform set_config('request.jwt.claim.sub', '11111111-1111-1111-1111-111111111111', true);   -- admin
   perform market_bekor(v_kod, null);
   if (select balans from v_woblr_balance where student_id = 'S001') <> v_b0 then
     raise exception 'XATO: bekor qilinganda woblar qaytmadi';
@@ -1324,6 +1330,7 @@ begin
     raise exception 'XATO: bekor qilingan buyurtma qayta bekor bo''ldi (woblar ikki marta qaytadi)';
   exception when others then if sqlerrm like 'XATO%' then raise; end if;
   end;
+  perform set_config('request.jwt.claim.sub', '44444444-4444-4444-4444-444444444444', true);   -- yana o'quvchi
 
   -- Cheksiz: ombor sanalmaydi
   perform market_buyurtma('cccccccc-0000-0000-0000-000000000003', 3);
@@ -1455,7 +1462,14 @@ begin
   exception when others then if sqlerrm like 'XATO%' then raise; end if;
   end;
   v_kod2 := market_buyurtma('cccccccc-0000-0000-0000-000000000005', 1);
-  perform market_bekor(v_kod2, null);   -- kelmagan buyurtmani ham bekor qilsa bo'ladi
+  begin
+    perform market_bekor(v_kod2, null);
+    raise exception 'XATO: 0156 — o''quvchi buyurtmani o''zi bekor qildi (woblar qaytdi)';
+  exception when others then if sqlerrm like 'XATO%' then raise; end if;
+  end;
+  perform set_config('request.jwt.claim.sub', '11111111-1111-1111-1111-111111111111', true);   -- admin
+  perform market_bekor(v_kod2, null);   -- kelmagan buyurtmani ham admin bekor qila oladi
+  perform set_config('request.jwt.claim.sub', '44444444-4444-4444-4444-444444444444', true);   -- yana o'quvchi
   if (select qolgan_soni from woblr_rewards where id = 'cccccccc-0000-0000-0000-000000000005') <> 4 then
     raise exception 'XATO: oldindan buyurtma bekor bo''lganda joy qaytmadi';
   end if;
@@ -2151,7 +2165,14 @@ begin
   exception when others then if sqlerrm like 'XATO%' then raise; end if; end;
   begin perform market_bozor_xarid('Ruchka', 0); raise exception 'XATO: 0 woblar o''tdi';
   exception when others then if sqlerrm like 'XATO%' then raise; end if; end;
+  begin
+    perform market_bekor(v_kod, null);
+    raise exception 'XATO: 0156 — o''quvchi buyurtmani o''zi bekor qildi (woblar qaytdi)';
+  exception when others then if sqlerrm like 'XATO%' then raise; end if;
+  end;
+  perform set_config('request.jwt.claim.sub', '11111111-1111-1111-1111-111111111111', true);   -- admin
   perform market_bekor(v_kod, null);
+  perform set_config('request.jwt.claim.sub', '44444444-4444-4444-4444-444444444444', true);   -- yana o'quvchi
   if (select balans from v_woblr_balance where student_id = 'S001') <> v_b0 then raise exception 'XATO: bozor xaridi bekor qilinganda woblar qaytmadi'; end if;
   raise notice 'OK: 0063 — bozor xaridi, chegaralar, bekor';
 end $$;

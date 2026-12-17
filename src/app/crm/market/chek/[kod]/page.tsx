@@ -125,27 +125,33 @@ export default async function Chek({
             ) : b.holat === 'buyurtma' ? (
               <p className="text-center text-[12.5px] leading-relaxed text-ink-3">
                 Tovar hali kelmagan. Kelishi bilan xabar beramiz — keyin markazga kelib, kodni adminga ko‘rsatasiz.
-                Fikringiz o‘zgarsa, bekor qilishingiz mumkin — woblar qaytadi.
               </p>
             ) : (
               <p className="text-center text-[12.5px] text-ink-3">
-                Kodni adminga ko‘rsating. Olib ketguningizcha bekor qilsangiz, woblar qaytadi.
+                Kodni adminga ko‘rsating.
               </p>
             )}
-            <form action={buyurtmaniBekorQil} className="flex flex-col gap-2">
-              <input type="hidden" name="kod" value={kod} />
-              <input type="hidden" name="qaytish" value={yol} />
-              {xodim && (
+            {/* 0156: bekor qilishni faqat rahbariyat qiladi — woblar qaytadi */}
+            {adminmi(profil.rol) ? (
+              <form action={buyurtmaniBekorQil} className="flex flex-col gap-2">
+                <input type="hidden" name="kod" value={kod} />
+                <input type="hidden" name="qaytish" value={yol} />
                 <input
                   name="sabab"
                   placeholder="Bekor sababi (ixtiyoriy)"
                   className="min-h-11 w-full rounded-[9px] border border-line bg-surface px-3 text-[13.5px] text-ink placeholder:text-ink-4"
                 />
-              )}
-              <Button type="submit" variant="ikkilamchi" className="w-full">
-                Buyurtmani bekor qilish
-              </Button>
-            </form>
+                <Button type="submit" variant="ikkilamchi" className="w-full">
+                  Buyurtmani bekor qilish — woblar qaytadi
+                </Button>
+              </form>
+            ) : (
+              !xodim && (
+                <p className="text-center text-[12px] text-ink-4">
+                  Buyurtma berilgach woblar qaytarilmaydi. Xato bo‘lgan bo‘lsa, adminga ayting.
+                </p>
+              )
+            )}
           </div>
         )}
 

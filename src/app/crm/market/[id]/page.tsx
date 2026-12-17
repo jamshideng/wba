@@ -128,16 +128,16 @@ export default async function MahsulotSahifasi({
           <ol className="flex flex-col gap-1.5 text-[12.5px] text-ink-3">
             {oldindan ? (
               <>
-                <li>1. “Oldindan olish”ni bosing — woblar band qilinadi, chek kodi beriladi.</li>
+                <li>1. “Oldindan olish”ni bosing — woblar shu zahoti yechiladi, chek kodi beriladi.</li>
                 <li>2. Tovar kelganda Telegram’da xabar olasiz.</li>
                 <li>3. Markazga kelib, kodni adminga ko‘rsating — sovg‘angizni beradi.</li>
-                <li>Fikringiz o‘zgarsa, olib ketguningizcha bekor qilasiz — woblar qaytadi.</li>
+                <li>Buyurtma berilgach woblar qaytarilmaydi — o‘ylab tanlang.</li>
               </>
             ) : (
               <>
                 <li>1. “Olish”ni bosing — woblar yechiladi, chek kodi beriladi.</li>
                 <li>2. Kodni adminga ko‘rsating — sovg‘angizni beradi.</li>
-                <li>3. Fikringiz o‘zgarsa, olib ketguningizcha bekor qilishingiz mumkin — woblar qaytadi.</li>
+                <li>3. Buyurtma berilgach woblar qaytarilmaydi — o‘ylab tanlang.</li>
               </>
             )}
           </ol>
