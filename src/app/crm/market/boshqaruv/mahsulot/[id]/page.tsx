@@ -37,9 +37,12 @@ export default async function MahsulotSahifasi({
     yangi
       ? Promise.resolve({ count: 0 })
       : supabase.from('woblr_redemptions').select('id', { count: 'exact', head: true }).eq('reward_id', id).eq('holat', 'buyurtma'),
-    yangi ? Promise.resolve({ data: [] }) : supabase.from('woblr_redemptions').select('holat').eq('reward_id', id),
+    yangi ? Promise.resolve({ data: [] }) : supabase.from('woblr_redemptions').select('holat, soni').eq('reward_id', id),
   ])
-  const ochiq = (buyurtmalar ?? []).filter((b) => b.holat === 'buyurtma' || b.holat === 'kutilmoqda').length
+  const ochiqlar = (buyurtmalar ?? []).filter((b) => b.holat === 'buyurtma' || b.holat === 'kutilmoqda')
+  const ochiq = ochiqlar.length
+  /** Band donalar: buyurtma berilgan, hali olib ketilmagan (0155) */
+  const bandSoni = ochiqlar.reduce((s, b) => s + (Number(b.soni) || 1), 0)
   const berilgan = (buyurtmalar ?? []).filter((b) => b.holat === 'berildi').length
   if (!yangi && !data) notFound()
   const toifalar = [...new Set((toifaQatorlar ?? []).map((t) => t.toifa as string))].sort((a, b) => a.localeCompare(b, 'uz'))
@@ -65,7 +68,7 @@ export default async function MahsulotSahifasi({
       </Link>
       <Sarlavha nom={yangi ? 'Yangi mahsulot' : 'Mahsulotni tahrirlash'} izoh="woblar market" />
       <Xabar xato={s.xato} />
-      <MahsulotForma key={id} m={(data as Mahsulot | null) ?? null} toifalar={toifalar} bozor={bozor} zakazlar={zakazlar ?? 0} andoza={andoza} />
+      <MahsulotForma key={id} m={(data as Mahsulot | null) ?? null} toifalar={toifalar} bozor={bozor} zakazlar={zakazlar ?? 0} bandSoni={bandSoni} andoza={andoza} />
       {!yangi && data && (
         <div className="mt-4 max-w-3xl">
           <MahsulotOchirish id={id} nom={(data as Mahsulot).nom} ochiq={ochiq} berilgan={berilgan} />

@@ -279,13 +279,26 @@ export async function mahsulotSaqla(fd: FormData) {
     : { data: null }
   const eskiRejim: Rejim | null = !eski ? null : eski.holat !== 'faol' ? 'yopilgan' : (eski.rejim as Rejim)
 
+  // Jami band buyurtmalardan kam bo'lmasin — boshqa maydonlar saqlanib, son rad etilmasin
+  if (id && !cheksiz) {
+    const { data: ochiq } = await supabase
+      .from('woblr_redemptions').select('soni').eq('reward_id', id).in('holat', ['buyurtma', 'kutilmoqda'])
+    const band = (ochiq ?? []).reduce((s, b) => s + (Number(b.soni) || 1), 0)
+    if (soni < band) {
+      redirect(xabarliYol(forma, { xato: `Jami ${band} tadan kam bo‘lmaydi: ${band} tasi buyurtma qilingan, hali olib ketilmagan.` }))
+    }
+  }
+
+  // 0155: formadagi son — JAMI (olib ketilmagan buyurtmalar bilan). Yangi
+  // mahsulotda band yo'q, jami = bo'sh. Mavjudida bo'sh sonni baza hisoblaydi
+  // (market_ombor_belgila) — to'g'ridan yozilsa band buyurtmalar qayta sotiladi.
   const qator = {
     nom: nom!,
     tavsif: matn(fd.get('tavsif')),
     toifa: matn(fd.get('toifa')),
     narx_ball: narx!,
     cheksiz,
-    qolgan_soni: cheksiz ? 0 : soni,
+    ...(id ? (cheksiz ? { qolgan_soni: 0 } : {}) : { qolgan_soni: cheksiz ? 0 : soni }),
     holat: rejim === 'yopilgan' ? ('yopilgan' as const) : ('faol' as const),
     rejim: rejim === 'oldindan' ? ('oldindan' as const) : ('sotuvda' as const),
     kelish_sana: rejim === 'oldindan' ? kelish : null,
@@ -303,6 +316,11 @@ export async function mahsulotSaqla(fd: FormData) {
     : await supabase.from('woblr_rewards').insert(qator).select('id').single()
   if (error || !saqlangan) redirect(xabarliYol(forma, { xato: xatoMatni(error) }))
   const mid = saqlangan!.id as string
+
+  if (id && !cheksiz) {
+    const { error: e1 } = await supabase.rpc('market_ombor_belgila', { p_reward: mid, p_jami: soni })
+    if (e1) redirect(xabarliYol(forma, { xato: xatoMatni(e1) }))
+  }
 
   let tayyor: { student_id: string; kod: string }[] = []
   if (keldi) {

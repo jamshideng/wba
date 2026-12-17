@@ -50,6 +50,7 @@ export function MahsulotForma({
   toifalar,
   bozor,
   zakazlar,
+  bandSoni = 0,
   andoza = null,
 }: {
   m: Mahsulot | null
@@ -59,6 +60,8 @@ export function MahsulotForma({
   bozor: string | null
   /** Shu mahsulotning kelishi kutilayotgan oldindan buyurtmalari soni */
   zakazlar: number
+  /** Band donalar — buyurtma berilgan, hali olib ketilmagan (0155) */
+  bandSoni?: number
 }) {
   const boshRejim: Rejim = !m ? (andoza?.oldindan ? 'oldindan' : 'sotuvda') : m.holat !== 'faol' ? 'yopilgan' : m.rejim
   const [rejim, setRejim] = useState<Rejim>(boshRejim)
@@ -224,15 +227,22 @@ export function MahsulotForma({
         )}
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <Maydon nom={rejim === 'oldindan' ? 'Nechta buyurtma olinadi' : 'Omborda nechta'}>
+          <Maydon
+            nom={rejim === 'oldindan' ? 'Jami nechta buyurtma olinadi' : 'Markazda jami nechta'}
+            izoh={
+              !cheksiz && bandSoni > 0
+                ? `${bandSoni} tasi buyurtma qilingan, hali olib ketilmagan — ular band, boshqa o‘quvchi ololmaydi. Shularni ham qo‘shib yozing.`
+                : rejim === 'oldindan' ? undefined : 'Olib ketilmagan buyurtmalar bilan birga.'
+            }
+          >
             <input
               name="qolgan_soni"
               type="number"
-              min={0}
+              min={cheksiz ? 0 : bandSoni}
               step={1}
               inputMode="numeric"
               disabled={cheksiz}
-              defaultValue={m && !m.cheksiz ? m.qolgan_soni : ''}
+              defaultValue={m && !m.cheksiz ? m.qolgan_soni + bandSoni : ''}
               placeholder={cheksiz ? 'Cheksiz' : '0'}
               className={`${kirishKlass} disabled:opacity-50`}
             />

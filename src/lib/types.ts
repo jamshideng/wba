@@ -1227,6 +1227,7 @@ export type Database = {
       market_bekor: { Args: { p_kod: string; p_sabab?: string | null }; Returns: undefined }
       market_keldi: { Args: { p_kod: string }; Returns: string }
       market_mahsulot_ochir: { Args: { p_reward: string }; Returns: { student_id: string; kod: string }[] }
+      market_ombor_belgila: { Args: { p_reward: string; p_jami: number }; Returns: number }
       market_mahsulot_keldi: {
         Args: { p_reward: string; p_sotuvga?: boolean }
         Returns: { student_id: string; kod: string }[]

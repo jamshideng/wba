@@ -1333,7 +1333,37 @@ begin
 
   update market_t set qiymat = market_buyurtma('cccccccc-0000-0000-0000-000000000001', 1) where kalit = 'kod1';
   raise notice 'OK: market — sotib olish, chegaralar, bekor qilish';
+
+  begin
+    perform market_ombor_belgila('cccccccc-0000-0000-0000-000000000001', 50);
+    raise exception 'XATO: o''quvchi omborni belgiladi';
+  exception when others then if sqlerrm like 'XATO%' then raise; end if;
+  end;
 end $$;
+
+-- 0155: admin JAMI sonni beradi — olib ketilmagan buyurtma band bo'lib qoladi
+reset role;
+set role authenticated;
+set request.jwt.claim.sub = '11111111-1111-1111-1111-111111111111';   -- admin
+do $$
+begin
+  -- Daftar: jami 2, bittasi S001 ga band (kod1, olib ketilmagan)
+  if market_ombor_belgila('cccccccc-0000-0000-0000-000000000001', 2) <> 1
+     or (select qolgan_soni from woblr_rewards where id = 'cccccccc-0000-0000-0000-000000000001') <> 1 then
+    raise exception 'XATO: 0155 — band buyurtma ombordan ayirilmadi (ikkinchi o''quvchiga ham sotiladi)';
+  end if;
+  begin
+    perform market_ombor_belgila('cccccccc-0000-0000-0000-000000000001', 0);
+    raise exception 'XATO: 0155 — jami band buyurtmalardan kam qilib qo''yildi';
+  exception when others then if sqlerrm like 'XATO%' then raise; end if;
+  end;
+  if market_ombor_belgila('cccccccc-0000-0000-0000-000000000003', 7) <> 0 then
+    raise exception 'XATO: 0155 — cheksiz mahsulotga son yozildi';
+  end if;
+  raise notice 'OK: 0155 — ombor band buyurtmalarni hisobga oladi';
+end $$;
+reset role;
+set role authenticated;
 
 set request.jwt.claim.sub = '33333333-3333-3333-3333-333333333333';   -- ustoz
 do $$
