@@ -1,5 +1,5 @@
 import Link from 'next/link'
-import { talabRol, getUstoz, staffmi, ustozRejimi } from '@/lib/auth'
+import { talabRol, getUstoz, staffmi, ustozRejimi, adminmi } from '@/lib/auth'
 import { createClient } from '@/lib/supabase/server'
 import { supabaseSozlanganmi } from '@/lib/supabase/env'
 import { Card, Badge, Empty } from '@/components/ui'
@@ -7,6 +7,9 @@ import { Sarlavha, Ulanmagan } from '@/components/crm'
 import { vaqt, HAFTA_KUNLARI, haftaKuni, bugunToshkent, guruhQisqa } from '@/lib/format'
 import { haftalikJadval, yolaklar, type JadvalGuruh } from '@/lib/jadval'
 import { JadvalZoom } from './zoom'
+import { DarsKartasi, type XonaVariant } from './karta'
+import { Xabar } from '@/components/forma'
+import { daqiqa } from '@/lib/jadval'
 
 export const metadata = { title: 'Dars jadvali' }
 export const dynamic = 'force-dynamic'
@@ -45,8 +48,14 @@ type Ustun = {
   sigim?: number
 }
 
-export default async function DarsJadvali({ searchParams }: { searchParams: Promise<{ kun?: string }> }) {
-  const tanlanganKun = Number((await searchParams).kun) || null
+export default async function DarsJadvali({
+  searchParams,
+}: {
+  searchParams: Promise<{ kun?: string; xona?: string; ok?: string; xato?: string }>
+}) {
+  const sp = await searchParams
+  const tanlanganKun = Number(sp.kun) || null
+  const tanlanganXona = Number(sp.xona) || null
   const profil = await talabRol('admin', 'direktor', 'qabulxona', 'ustoz')
   if (!supabaseSozlanganmi()) return <Ulanmagan nom="Dars jadvali" />
 
@@ -86,10 +95,37 @@ export default async function DarsJadvali({ searchParams }: { searchParams: Prom
   const jamiDars = jadval.reduce((a, k) => a + k.darslar.length, 0)
   const xodim = staffmi(profil.rol)
 
-  // Yakshanba faqat darsi bo'lsa ko'rinadi
-  const kunlar = jadval.filter((k) => k.darslar.length > 0 || k.kun <= 6)
   // 0157 — xonalar ko'rinishi: bitta kun, ustunlar — xonalar (+ xonasiz guruhlar)
   const xonaKuni = xodim && tanlanganKun && tanlanganKun >= 1 && tanlanganKun <= 7 ? jadval[tanlanganKun - 1] : null
+  // 0157 — bitta xonaning haftasi (kun ko'rinishi tanlanmagan bo'lsa)
+  const xonaFiltr = !xonaKuni && tanlanganXona && (xonalar ?? []).some((x) => x.id === tanlanganXona) ? tanlanganXona : null
+  const haftalik = xonaFiltr ? jadval.map((k) => ({ ...k, darslar: k.darslar.filter((d) => d.xona_id === xonaFiltr) })) : jadval
+  // Yakshanba faqat darsi bo'lsa ko'rinadi
+  const kunlar = haftalik.filter((k) => k.darslar.length > 0 || k.kun <= 6)
+
+  // 0157 — jadvaldan xona almashtirish (rahbariyat): har dars uchun xonalar bandligi
+  const almashtiradi = adminmi(profil.rol) && !ustozRejimi(profil)
+  const qaytish = xonaKuni ? `/crm/jadval?kun=${xonaKuni.kun}` : xonaFiltr ? `/crm/jadval?xona=${xonaFiltr}` : '/crm/jadval'
+  type Barcha = { id: string; nom: string; kunlar: number[] | null; boshlanish: string | null; tugash: string | null; xona_id: number | null }
+  const barcha = (guruhlar ?? []) as unknown as Barcha[]
+  const xonaVariantlari = (d: Barcha): XonaVariant[] =>
+    (xonalar ?? [])
+      .filter((x) => x.faol || x.id === d.xona_id)
+      .map((x) => {
+        const [b1, t1] = [daqiqa(d.boshlanish), daqiqa(d.tugash)]
+        const band = barcha.find((g) => {
+          if (g.id === d.id || g.xona_id !== x.id || b1 === null) return false
+          const [b2, t2] = [daqiqa(g.boshlanish), daqiqa(g.tugash)]
+          return b2 !== null && (g.kunlar ?? []).some((k) => (d.kunlar ?? []).includes(k)) && b1 < (t2 ?? b2 + 90) && b2 < (t1 ?? b1 + 90)
+        })
+        return {
+          id: x.id,
+          nom: x.nom,
+          raqam: x.raqam,
+          sigim: x.sigim,
+          band: band ? `${guruhQisqa(band.nom)} ${vaqt(band.boshlanish)}–${vaqt(band.tugash)}` : null,
+        }
+      })
   const ustunlar: Ustun[] = xonaKuni
     ? [
         ...(xonalar ?? [])
@@ -164,7 +200,7 @@ export default async function DarsJadvali({ searchParams }: { searchParams: Prom
         <nav aria-label="Ko‘rinish" className="flex flex-wrap items-center gap-1.5">
           <Link
             href="/crm/jadval"
-            className={`flex min-h-11 items-center rounded-[9px] border px-3 text-[13px] font-semibold ${!xonaKuni ? 'border-brand bg-brand-soft text-brand' : 'border-line text-ink-2 hover:text-ink'}`}
+            className={`flex min-h-11 items-center rounded-[9px] border px-3 text-[13px] font-semibold ${!xonaKuni && !xonaFiltr ? 'border-brand bg-brand-soft text-brand' : 'border-line text-ink-2 hover:text-ink'}`}
           >
             Hafta
           </Link>
@@ -184,6 +220,28 @@ export default async function DarsJadvali({ searchParams }: { searchParams: Prom
           {xonasizSoni > 0 && <span className="text-[12px] text-ink-3">· haftada {xonasizSoni} ta darsga xona tanlanmagan</span>}
         </nav>
       )}
+
+      {xodim && (xonalar ?? []).length > 0 && (
+        <nav aria-label="Xona bo‘yicha hafta" className="-mt-2 flex flex-wrap items-center gap-1.5">
+          <span className="pr-1 text-[12px] text-ink-3">Bitta xonaning haftasi:</span>
+          {(xonalar ?? [])
+            .filter((x) => x.faol)
+            .map((x) => (
+              <Link
+                key={x.id}
+                href={xonaFiltr === x.id ? '/crm/jadval' : `/crm/jadval?xona=${x.id}`}
+                className={`flex min-h-11 items-center rounded-[9px] border px-3 text-[13px] font-semibold ${
+                  xonaFiltr === x.id ? 'border-brand bg-brand-soft text-brand' : 'border-line text-ink-2 hover:text-ink'
+                }`}
+              >
+                {x.nom}
+              </Link>
+            ))}
+          {almashtiradi && <span className="text-[12px] text-ink-3">· xonani almashtirish uchun darsni bosing</span>}
+        </nav>
+      )}
+
+      <Xabar ok={sp.ok} xato={sp.xato} />
 
       {jamiDars === 0 ? (
         <Card className="p-5">
@@ -255,25 +313,23 @@ export default async function DarsJadvali({ searchParams }: { searchParams: Prom
                     const ortiq = sigim !== undefined && d.oquvchilar > sigim
                     const toq = d.toqnash.length > 0 || ortiq
                     const xona = d.xona_id ? xonaNomi.get(d.xona_id) : undefined
-                    return (
-                      <Link
-                        key={d.id}
-                        href={`/crm/davomat/${d.id}`}
-                        title={`${guruhQisqa(d.nom)} · ${vaqt(d.boshlanish)}–${vaqt(d.tugash)} · ${d.oquvchilar} o‘quvchi${
+                    const kartaTitle = `${guruhQisqa(d.nom)} · ${vaqt(d.boshlanish)}–${vaqt(d.tugash)} · ${d.oquvchilar} o‘quvchi${
                           xodim && d.ustoz ? ` · ${d.ustoz}` : ''
                         }${xona ? ` · ${xona} xonasi` : ''}${
                           d.toqnash.length ? ` · ustoz bir vaqtda: ${d.toqnash.map(guruhQisqa).join(', ')}` : ''
-                        }${ortiq ? ` · xonaga sig‘maydi (${sigim} o‘rin)` : ''}`}
-                        className="absolute z-10 flex flex-col gap-0.5 overflow-hidden rounded-[8px] border-l-[3px] px-2 py-1.5 shadow-sm transition hover:z-20 hover:-translate-y-px hover:shadow-md focus-visible:z-20"
-                        style={{
-                          top: `calc(${soat(top)} + 1px)`,
-                          height: `calc(max(${soat(davom)}, 30px) - 2px)`,
-                          left: `calc(${(d.yolak / d.yolaklar) * 100}% + 3px)`,
-                          width: `calc(${100 / d.yolaklar}% - 6px)`,
-                          borderLeftColor: toq ? 'var(--color-brand)' : rang,
-                          background: toq ? 'var(--color-brand-soft)' : `color-mix(in srgb, ${rang} 16%, var(--color-surface))`,
-                        }}
-                      >
+                        }${ortiq ? ` · xonaga sig‘maydi (${sigim} o‘rin)` : ''}`
+                    const kartaKlass =
+                      'absolute z-10 flex flex-col gap-0.5 overflow-hidden rounded-[8px] border-l-[3px] px-2 py-1.5 shadow-sm transition hover:z-20 hover:-translate-y-px hover:shadow-md focus-visible:z-20'
+                    const kartaStil = {
+                      top: `calc(${soat(top)} + 1px)`,
+                      height: `calc(max(${soat(davom)}, 30px) - 2px)`,
+                      left: `calc(${(d.yolak / d.yolaklar) * 100}% + 3px)`,
+                      width: `calc(${100 / d.yolaklar}% - 6px)`,
+                      borderLeftColor: toq ? 'var(--color-brand)' : rang,
+                      background: toq ? 'var(--color-brand-soft)' : `color-mix(in srgb, ${rang} 16%, var(--color-surface))`,
+                    }
+                    const ichi = (
+                      <>
                         {/* Joy yetsa to'liq ko'rinadi (kattalashtirilganda), sig'maganini karta kesadi */}
                         <span className="text-[12.5px] leading-tight font-bold break-words">{guruhQisqa(d.nom)}</span>
                         <span className="tnum font-[family-name:var(--font-mono)] text-[11px] text-ink-2">
@@ -285,6 +341,28 @@ export default async function DarsJadvali({ searchParams }: { searchParams: Prom
                         {xona && !xonaKuni && <span className="text-[11px] leading-tight text-ink-2">{xona} xonasi</span>}
                         {d.toqnash.length > 0 && <span className="text-[11px] font-semibold text-brand">to‘qnashuv</span>}
                         {ortiq && <span className="text-[11px] font-semibold text-brand">xonaga sig‘maydi</span>}
+                      </>
+                    )
+                    return almashtiradi ? (
+                      <DarsKartasi
+                        key={d.id}
+                        className={kartaKlass}
+                        style={kartaStil}
+                        title={kartaTitle}
+                        sarlavha={guruhQisqa(d.nom)}
+                        guruhId={d.id}
+                        vaqt={`${vaqt(d.boshlanish)}–${vaqt(d.tugash)}`}
+                        oquvchilar={d.oquvchilar}
+                        ustoz={d.ustoz}
+                        xonaId={d.xona_id ?? null}
+                        xonalar={xonaVariantlari(d as unknown as Barcha)}
+                        qaytish={qaytish}
+                      >
+                        {ichi}
+                      </DarsKartasi>
+                    ) : (
+                      <Link key={d.id} href={`/crm/davomat/${d.id}`} title={kartaTitle} className={kartaKlass} style={kartaStil}>
+                        {ichi}
                       </Link>
                     )
                   })}
