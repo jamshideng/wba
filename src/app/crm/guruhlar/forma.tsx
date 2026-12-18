@@ -25,6 +25,8 @@ export type GuruhQiymati = {
   oylik_narx?: number
   turi?: string
   holat?: string
+  /** 0157 */
+  xona_id?: number | null
 }
 
 /** Guruh qo'shish va tahrirlash — bitta forma. */
@@ -38,13 +40,15 @@ export async function GuruhFormasi({
   tugma: string
 }) {
   const supabase = await createClient()
-  const [{ data: fanlar }, { data: bosqichlar }, { data: ustozlar }, { data: narx }] = await Promise.all([
+  const [{ data: fanlar }, { data: bosqichlar }, { data: ustozlar }, { data: narx }, { data: xonalar }] = await Promise.all([
     supabase.from('subjects').select('id, nom').order('tartib'),
     // Ustoz qo'shgan bosqich faqat o'z guruhida (0110)
     supabase.from('levels').select('id, subject_id, nom, group_id')
       .or(qiymat.id ? `group_id.is.null,group_id.eq.${qiymat.id}` : 'group_id.is.null').order('tartib'),
     supabase.from('teachers').select('id, ism').eq('holat', 'faol').order('ism'),
     supabase.from('settings').select('qiymat').eq('kalit', 'narx.standart').maybeSingle(),
+    // 0157 — faol xonalar; guruhning hozirgi xonasi nofaol bo'lsa ham ro'yxatda qoladi
+    supabase.from('xonalar').select('id, raqam, nom, sigim, faol').order('raqam'),
   ])
 
   const fanNomi = new Map((fanlar ?? []).map((f) => [f.id, f.nom]))
@@ -141,6 +145,18 @@ export async function GuruhFormasi({
               {Object.entries(GURUH_TURI_NOMI).map(([k, v]) => (
                 <option key={k} value={k}>{v}</option>
               ))}
+            </select>
+          </Maydon>
+          <Maydon nom="Xona" izoh="Bir xonada bir vaqtda bitta guruh" className="col-span-2">
+            <select name="xona_id" defaultValue={qiymat.xona_id ?? ''} className={kirishKlass}>
+              <option value="">— tanlanmagan</option>
+              {(xonalar ?? [])
+                .filter((x) => x.faol || x.id === qiymat.xona_id)
+                .map((x) => (
+                  <option key={x.id} value={x.id}>
+                    {x.raqam}-xona · {x.nom} · {x.sigim} o‘rin
+                  </option>
+                ))}
             </select>
           </Maydon>
           {qiymat.id && (

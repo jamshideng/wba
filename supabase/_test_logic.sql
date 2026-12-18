@@ -3996,3 +3996,75 @@ begin
   end if;
   raise notice 'OK: 0149 — kelgan kun rad, o''tgan/yangi darsga "kelmadi", keldi qo''yilmaydi, qayta hisob (4 → 5, takrorsiz), ustma-ust rad, tugatish, bekor, nazorat/reyting';
 end $$;
+
+\echo '--- 0157: xonalar — bir xonada bir vaqtda bitta faol guruh ---'
+reset role;
+reset request.jwt.claim.sub;
+insert into groups (id, nom, teacher_id, boshlanish, tugash, oylik_narx, kunlar)
+values ('XA1', 'Xona A', 'U01', '10:00', '11:30', 650000, '{1,3,5}'),
+       ('XA2', 'Xona B', 'U02', '11:00', '12:15', 650000, '{1,3,5}'),
+       ('XA3', 'Xona C', 'U02', '11:30', '13:00', 650000, '{1,3,5}'),
+       ('XA4', 'Xona D', 'U02', '10:00', '11:30', 650000, '{2,4,6}');
+set role authenticated;
+set request.jwt.claim.sub = '11111111-1111-1111-1111-111111111111';   -- admin
+do $$
+declare v_x bigint := (select id from xonalar where raqam = 1); v_ok boolean;
+begin
+  if (select count(*) from xonalar) <> 4 or (select sigim from xonalar where nom = 'Los Vegas') <> 8 then
+    raise exception 'XATO: 0157 — 4 ta xona yoki sig''im noto''g''ri';
+  end if;
+  update groups set xona_id = v_x where id = 'XA1';
+  -- Ustma-ust (Du/Ch/Ju 11:00–11:30) — rad
+  v_ok := false;
+  begin update groups set xona_id = v_x where id = 'XA2';
+  exception when others then v_ok := sqlerrm like '%band%Xona A%'; end;
+  if not v_ok then raise exception 'XATO: 0157 — bir xonaga ustma-ust guruh qo''yildi'; end if;
+  if xona_band_guruh(v_x, '{1}', '11:00', '12:15', 'XA2') is null then
+    raise exception 'XATO: 0157 — xona_band_guruh to''qnashuvni ko''rmadi';
+  end if;
+  -- Ketma-ket (11:30 da tugaydi, 11:30 da boshlanadi) — mumkin
+  update groups set xona_id = v_x where id = 'XA3';
+  -- Boshqa kunlar (Se/Pa/Sh) shu vaqtda — mumkin
+  update groups set xona_id = v_x where id = 'XA4';
+  -- Vaqtni o'zgartirib to'qnashtirish ham rad
+  v_ok := false;
+  begin update groups set boshlanish = '11:00' where id = 'XA3';
+  exception when others then v_ok := sqlerrm like '%band%'; end;
+  if not v_ok then raise exception 'XATO: 0157 — vaqt o''zgarib to''qnashuv o''tdi'; end if;
+  -- Yopilgan guruh xonani band qilmaydi
+  update groups set holat = 'yopilgan' where id = 'XA1';
+  update groups set tugash = '11:30', xona_id = v_x where id = 'XA2';   -- faqat yopilgan XA1 bilan kesishadi
+  -- Yopilganni qayta ochish — endi u to'qnashadi, rad
+  v_ok := false;
+  begin update groups set holat = 'faol' where id = 'XA1';
+  exception when others then v_ok := sqlerrm like '%band%'; end;
+  if not v_ok then raise exception 'XATO: 0157 — qayta ochilgan guruh band xonaga tushdi'; end if;
+  update xonalar set sigim = 11 where raqam = 1;
+  raise notice 'OK: 0157 — xona to''qnashuvi rad, ketma-ket va boshqa kun mumkin, yopilgan band qilmaydi';
+end $$;
+
+set request.jwt.claim.sub = '22222222-2222-2222-2222-222222222222';   -- qabulxona
+do $$
+declare v_n int;
+begin
+  if (select count(*) from xonalar) <> 4 then raise exception 'XATO: 0157 — qabulxona xonalarni ko''rmaydi'; end if;
+  begin
+    insert into xonalar (raqam, nom, sigim) values (9, 'Yashirin', 5);
+    raise exception 'XATO: 0157 — qabulxona xona qo''shdi';
+  exception when others then if sqlerrm like 'XATO%' then raise; end if;
+  end;
+  update xonalar set sigim = 99 where raqam = 1;
+  get diagnostics v_n = row_count;
+  if v_n <> 0 then raise exception 'XATO: 0157 — qabulxona xona sig''imini o''zgartirdi'; end if;
+  raise notice 'OK: 0157 — qabulxona xonani ko''radi, o''zgartira olmaydi';
+end $$;
+
+set request.jwt.claim.sub = '44444444-4444-4444-4444-444444444444';   -- o'quvchi
+do $$
+begin
+  if (select count(*) from xonalar) <> 4 then raise exception 'XATO: 0157 — o''quvchi xona nomini ko''rmaydi'; end if;
+  raise notice 'OK: 0157 — o''quvchi xonalarni ko''radi';
+end $$;
+reset role;
+reset request.jwt.claim.sub;
+delete from groups where id in ('XA1', 'XA2', 'XA3', 'XA4');

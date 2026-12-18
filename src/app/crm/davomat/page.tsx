@@ -43,12 +43,12 @@ export default async function Davomat({
   const [{ data: guruhlar }, { data: fanlar }] = await Promise.all([
     supabase
       .from('groups')
-      .select('id, nom, subject_id, boshlanish, tugash, kunlar, teacher_id, teachers(ism)')
+      .select('id, nom, subject_id, boshlanish, tugash, kunlar, teacher_id, teachers(ism), xonalar(nom)')
       .eq('holat', 'faol')
       .order('nom'),
     supabase.from('subjects').select('id, nom').order('tartib'),
   ])
-  type G = { id: string; nom: string; subject_id: string | null; boshlanish: string; tugash: string; kunlar: number[]; teacher_id: string | null; teachers: { ism: string } | null }
+  type G = { id: string; nom: string; subject_id: string | null; boshlanish: string; tugash: string; kunlar: number[]; teacher_id: string | null; teachers: { ism: string } | null; xonalar: { nom: string } | null }
   const barchaG = (guruhlar ?? []) as unknown as G[]
   // Bugungi zamena guruhi (0075) "Guruhlarim" ro'yxatiga kirmaydi — u faqat yuqorida
   const ozGList = barchaG.filter((g) => staffmi(profil.rol) || !ustoz || g.teacher_id === ustoz.id)
@@ -180,6 +180,7 @@ export default async function Davomat({
                   <span className="min-w-0 truncate text-[13.5px] font-semibold">{ozimniki ? guruhQisqa(g.nom) : g.nom}</span>
                   <span className="shrink-0 font-[family-name:var(--font-mono)] text-[11.5px] text-ink-3">
                     {jadval(g.boshlanish, g.tugash, g.kunlar)}
+                    {g.xonalar ? ` · ${g.xonalar.nom}` : ''}
                   </span>
                 </Link>
               </li>

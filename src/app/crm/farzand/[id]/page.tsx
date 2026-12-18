@@ -55,7 +55,7 @@ export default async function Farzand({ params }: { params: Promise<{ id: string
     await Promise.all([
       supabase
         .from('enrollments')
-        .select('id, group_id, boshlandi, holat, groups(nom, boshlanish, tugash, kunlar, teacher_id, teachers(ism))')
+        .select('id, group_id, boshlandi, holat, groups(nom, boshlanish, tugash, kunlar, teacher_id, teachers(ism), xonalar(nom))')
         .eq('student_id', oquvchi.id)
         .neq('holat', 'tugagan')
         .order('boshlandi'),
@@ -79,7 +79,7 @@ export default async function Farzand({ params }: { params: Promise<{ id: string
     id: string
     group_id: string
     boshlandi: string
-    groups: { nom: string; boshlanish: string; tugash: string; kunlar: number[]; teacher_id: string | null; teachers: { ism: string } | null } | null
+    groups: { nom: string; boshlanish: string; tugash: string; kunlar: number[]; teacher_id: string | null; teachers: { ism: string } | null; xonalar: { nom: string } | null } | null
   }
   const yList = (yozilishlar ?? []) as unknown as Yozilish[]
   /* O'quvchi sahifasi (/crm/men) bilan bir qoida: qarz va oldindan to'lov
@@ -186,6 +186,7 @@ export default async function Farzand({ params }: { params: Promise<{ id: string
                     )}{' '}
                     ·{' '}
                     {jadval(y.groups?.boshlanish ?? null, y.groups?.tugash ?? null, y.groups?.kunlar ?? null)}
+                    {y.groups?.xonalar ? ` · ${y.groups.xonalar.nom} xonasi` : ''}
                   </span>
                 </div>
               ))

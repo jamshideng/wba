@@ -43,7 +43,7 @@ export default async function GuruhProfil({
 
   const { data: guruh } = await supabase
     .from('groups')
-    .select('id, nom, boshlanish, tugash, kunlar, oylik_narx, turi, holat, teacher_id, teachers(id, ism)')
+    .select('id, nom, boshlanish, tugash, kunlar, oylik_narx, turi, holat, teacher_id, teachers(id, ism), xonalar(nom, sigim)')
     .eq('id', id)
     .maybeSingle()
 
@@ -59,6 +59,8 @@ export default async function GuruhProfil({
     tugash: string
     kunlar: number[]
     oylik_narx: number
+    /** 0157 */
+    xonalar: { nom: string; sigim: number } | null
     turi: string
     holat: string
     teachers: { id: string; ism: string } | null
@@ -131,7 +133,8 @@ export default async function GuruhProfil({
         nom={guruhQisqa(g.nom)}
         izoh={
           <>
-            {g.teachers?.ism ?? '[ANIQLANMAGAN]'} · {jadval(g.boshlanish, g.tugash, g.kunlar)}
+            {g.teachers?.ism ?? '[ANIQLANMAGAN]'} · {jadval(g.boshlanish, g.tugash, g.kunlar)} ·{' '}
+            {g.xonalar ? `${g.xonalar.nom} xonasi (${g.xonalar.sigim} o‘rin)` : 'xona tanlanmagan'}
           </>
         }
         amal={

@@ -82,7 +82,7 @@ export default async function MeningSahifam({
   ] = await Promise.all([
     supabase
       .from('enrollments')
-      .select('id, group_id, boshlandi, holat, groups(nom, boshlanish, tugash, kunlar, oylik_narx, teachers(ism))')
+      .select('id, group_id, boshlandi, holat, groups(nom, boshlanish, tugash, kunlar, oylik_narx, teachers(ism), xonalar(nom))')
       .eq('student_id', oquvchi.id)
       .neq('holat', 'tugagan')
       .order('boshlandi'),
@@ -114,6 +114,8 @@ export default async function MeningSahifam({
       kunlar: number[]
       oylik_narx: number
       teachers: { ism: string } | null
+      /** 0157 */
+      xonalar: { nom: string } | null
     } | null
   }
   const yList = (yozilishlar ?? []) as unknown as Yozilish[]
@@ -231,6 +233,7 @@ export default async function MeningSahifam({
                       <span className="text-[12px] text-ink-3">
                         {y.groups?.teachers?.ism ?? '[ANIQLANMAGAN]'} ·{' '}
                         {jadval(y.groups?.boshlanish ?? null, y.groups?.tugash ?? null, y.groups?.kunlar ?? null)}
+                        {y.groups?.xonalar ? ` · ${y.groups.xonalar.nom} xonasi` : ''}
                       </span>
                       <span className="text-[12px] text-ink-3">{sana(y.boshlandi)} dan o‘qiyapman</span>
                     </span>

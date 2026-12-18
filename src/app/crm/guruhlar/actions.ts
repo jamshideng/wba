@@ -19,6 +19,8 @@ type GuruhMaydonlari = {
   oylik_narx: number
   /** 0093 — maosh stavkasi shunga qarab */
   turi: GuruhTuri
+  /** 0157 — dars xonasi */
+  xona_id: number | null
 }
 
 const TURLAR = ['umumiy', 'individual', 'mini', 'ielts'] as const
@@ -70,7 +72,28 @@ async function oqi(fd: FormData): Promise<GuruhMaydonlari | string> {
     kunlar,
     oylik_narx: narx,
     turi,
+    xona_id: sonOqi(fd.get('xona_id')),
   }
+}
+
+/**
+ * 0157 — xona bandmi? Bazadagi trigger baribir to'sadi; bu oldindan tekshiruv
+ * xatoni aniq ko'rsatadi va tahrirda kunlar yarim saqlanib qolmaydi.
+ */
+async function xonaBand(g: GuruhMaydonlari, id: string | null, holat: 'faol' | 'yopilgan' = 'faol'): Promise<string | null> {
+  if (!g.xona_id || holat !== 'faol') return null
+  const supabase = await createClient()
+  const [{ data: band }, { data: xona }] = await Promise.all([
+    supabase.rpc('xona_band_guruh', {
+      p_xona: g.xona_id,
+      p_kunlar: g.kunlar,
+      p_bosh: g.boshlanish,
+      p_tugash: g.tugash,
+      p_group: id,
+    }),
+    supabase.from('xonalar').select('nom').eq('id', g.xona_id).maybeSingle(),
+  ])
+  return band ? `${xona?.nom ?? 'Bu'} xonasi shu vaqtda band: ${band}. Boshqa xona yoki vaqt tanlang.` : null
 }
 
 export async function guruhQosh(fd: FormData) {
@@ -79,6 +102,8 @@ export async function guruhQosh(fd: FormData) {
 
   const g = await oqi(fd)
   if (typeof g === 'string') redirect(xabarliYol(forma, { xato: g }))
+  const band = await xonaBand(g as GuruhMaydonlari, null)
+  if (band) redirect(xabarliYol(forma, { xato: band }))
 
   const supabase = await createClient()
   const { data: id, error: xatoId } = await supabase.rpc('keyingi_id', {
@@ -105,6 +130,8 @@ export async function guruhTahrir(fd: FormData) {
   if (typeof g === 'string') redirect(xabarliYol(forma, { xato: g }))
 
   const holat = fd.get('holat') === 'yopilgan' ? 'yopilgan' : 'faol'
+  const band = await xonaBand(g as GuruhMaydonlari, id!, holat)
+  if (band) redirect(xabarliYol(forma, { xato: band }))
 
   const supabase = await createClient()
   // Avval dars kunlari (0110): eski darslar belgilanmagan bo'lsa, hech narsa saqlanmaydi

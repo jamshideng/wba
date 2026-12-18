@@ -15,7 +15,8 @@ export const dynamic = 'force-dynamic'
  * Haftalik dars jadvali (LevelUp "Schedule" o'rni). Faol guruhlar hafta
  * kunlari bo'yicha, vaqt tartibida. Bitta ustozning darslari ustma-ust
  * tushsa — ogohlantirish. Ustozga RLS faqat o'z guruhlarini beradi.
- * Xonalar hozircha yo'q (LevelUp'dagi xona taqsimoti — keyingi qadam).
+ * Xonalar (0157): har kartada xona nomi; ?kun=N — o'sha kun xonalar bo'yicha
+ * (ustunlar — xonalar), sig'imdan oshsa ogohlantirish.
  * Ko'rinish — Excel kabi setka: ustunlar hafta kunlari, qatorlar soatlar,
  * guruh kartasi o'z kuni va vaqtiga joylashadi (Jamshid, 18.10).
  */
@@ -33,19 +34,34 @@ function hozirToshkent(): number {
     .map(Number)
   return (s % 24) * 60 + d
 }
-export default async function DarsJadvali() {
+/** Setkadagi bitta ustun: hafta ko'rinishida — kun, xonalar ko'rinishida — xona (0157) */
+type Ustun = {
+  kalit: string
+  sarlavha: string
+  izoh: string
+  darslar: ReturnType<typeof haftalikJadval>[number]['darslar']
+  bugun: boolean
+  /** Xona sig'imi — oshsa karta ogohlantiradi */
+  sigim?: number
+}
+
+export default async function DarsJadvali({ searchParams }: { searchParams: Promise<{ kun?: string }> }) {
+  const tanlanganKun = Number((await searchParams).kun) || null
   const profil = await talabRol('admin', 'direktor', 'qabulxona', 'ustoz')
   if (!supabaseSozlanganmi()) return <Ulanmagan nom="Dars jadvali" />
 
   const ustoz = await getUstoz()
   const supabase = await createClient()
-  const [{ data: guruhlar }, { data: yozilishlar }] = await Promise.all([
+  const [{ data: guruhlar }, { data: yozilishlar }, { data: xonalar }] = await Promise.all([
     // Xodim "Ustoz" rolida — faqat o'z guruhlari
     ustozRejimi(profil) && ustoz
-      ? supabase.from('groups').select('id, nom, kunlar, boshlanish, tugash, teacher_id, teachers(ism)').eq('holat', 'faol').eq('teacher_id', ustoz.id)
-      : supabase.from('groups').select('id, nom, kunlar, boshlanish, tugash, teacher_id, teachers(ism)').eq('holat', 'faol'),
+      ? supabase.from('groups').select('id, nom, kunlar, boshlanish, tugash, teacher_id, xona_id, teachers(ism)').eq('holat', 'faol').eq('teacher_id', ustoz.id)
+      : supabase.from('groups').select('id, nom, kunlar, boshlanish, tugash, teacher_id, xona_id, teachers(ism)').eq('holat', 'faol'),
     supabase.from('enrollments').select('group_id').neq('holat', 'tugagan'),
+    supabase.from('xonalar').select('id, raqam, nom, sigim, faol').order('raqam'),
   ])
+  const xonaNomi = new Map((xonalar ?? []).map((x) => [x.id, x.nom]))
+  const xonaSigimi = new Map((xonalar ?? []).map((x) => [x.id, x.sigim]))
 
   const soni = new Map<string, number>()
   for (const y of (yozilishlar ?? []) as { group_id: string }[]) soni.set(y.group_id, (soni.get(y.group_id) ?? 0) + 1)
@@ -61,6 +77,7 @@ export default async function DarsJadvali() {
       teacher_id: g.teacher_id,
       ustoz: g.teachers?.ism ?? null,
       oquvchilar: soni.get(g.id) ?? 0,
+      xona_id: g.xona_id ?? null,
     })),
   )
 
@@ -71,6 +88,46 @@ export default async function DarsJadvali() {
 
   // Yakshanba faqat darsi bo'lsa ko'rinadi
   const kunlar = jadval.filter((k) => k.darslar.length > 0 || k.kun <= 6)
+  // 0157 — xonalar ko'rinishi: bitta kun, ustunlar — xonalar (+ xonasiz guruhlar)
+  const xonaKuni = xodim && tanlanganKun && tanlanganKun >= 1 && tanlanganKun <= 7 ? jadval[tanlanganKun - 1] : null
+  const ustunlar: Ustun[] = xonaKuni
+    ? [
+        ...(xonalar ?? [])
+          .filter((x) => x.faol || xonaKuni.darslar.some((d) => d.xona_id === x.id))
+          .map((x) => {
+            const darslar = xonaKuni.darslar.filter((d) => d.xona_id === x.id)
+            return {
+              kalit: `x${x.id}`,
+              sarlavha: `${x.raqam}-xona · ${x.nom}`,
+              izoh: `${x.sigim} o‘rin · ${darslar.length ? `${darslar.length} ta dars` : 'bo‘sh'}`,
+              darslar,
+              bugun: xonaKuni.kun === bugun,
+              sigim: x.sigim,
+            }
+          }),
+        ...(xonaKuni.darslar.some((d) => !d.xona_id)
+          ? [{
+              kalit: 'xonasiz',
+              sarlavha: 'Xona tanlanmagan',
+              izoh: `${xonaKuni.darslar.filter((d) => !d.xona_id).length} ta dars`,
+              darslar: xonaKuni.darslar.filter((d) => !d.xona_id),
+              bugun: xonaKuni.kun === bugun,
+            }]
+          : []),
+      ]
+    : kunlar.map((k) => ({
+        kalit: `k${k.kun}`,
+        sarlavha: HAFTA_KUNLARI[k.kun - 1].nom,
+        izoh: `${k.kun === bugun ? 'bugun · ' : ''}${k.darslar.length ? `${k.darslar.length} ta dars` : 'dars yo‘q'}`,
+        darslar: k.darslar,
+        bugun: k.kun === bugun,
+      }))
+  const xonasizSoni = jadval.reduce((a, k) => a + k.darslar.filter((d) => !d.xona_id).length, 0)
+  const sigmaydi = jadval.reduce(
+    (a, k) => a + k.darslar.filter((d) => d.xona_id && d.oquvchilar > (xonaSigimi.get(d.xona_id) ?? Infinity)).length,
+    0,
+  )
+
   // Setka soatlari: eng erta darsdan eng kech darsgacha (kamida 08:00–20:00)
   let boshSoat = 8
   let oxirSoat = 20
@@ -84,7 +141,7 @@ export default async function DarsJadvali() {
     }
   const soatlar = Array.from({ length: oxirSoat - boshSoat }, (_, i) => boshSoat + i)
   // Kun ustuni kengligi: shu kundagi eng ko'p parallel dars soni × karta kengligi (zoom bilan o'sadi)
-  const yolakSoni = kunlar.map((k) => Math.max(1, ...yolaklar(k.darslar).map((d) => d.yolaklar)))
+  const yolakSoni = ustunlar.map((u) => Math.max(1, ...yolaklar(u.darslar).map((d) => d.yolaklar)))
   const jamiYolak = yolakSoni.reduce((a, n) => a + n, 0)
   const hozir = hozirToshkent()
 
@@ -93,8 +150,40 @@ export default async function DarsJadvali() {
       <Sarlavha
         nom="Dars jadvali"
         izoh={`${xodim ? 'Barcha faol guruhlar' : `Guruhlarim${ustoz ? ` · ${ustoz.ism}` : ''}`} · haftada ${jamiDars} ta dars`}
-        amal={toqnashlar ? <Badge ton="brand">{toqnashlar} ta to‘qnashuv</Badge> : undefined}
+        amal={
+          toqnashlar || sigmaydi ? (
+            <div className="flex flex-wrap gap-1.5">
+              {toqnashlar > 0 && <Badge ton="brand">{toqnashlar} ta to‘qnashuv</Badge>}
+              {sigmaydi > 0 && <Badge ton="brand">{sigmaydi} ta dars xonaga sig‘maydi</Badge>}
+            </div>
+          ) : undefined
+        }
       />
+
+      {xodim && (
+        <nav aria-label="Ko‘rinish" className="flex flex-wrap items-center gap-1.5">
+          <Link
+            href="/crm/jadval"
+            className={`flex min-h-11 items-center rounded-[9px] border px-3 text-[13px] font-semibold ${!xonaKuni ? 'border-brand bg-brand-soft text-brand' : 'border-line text-ink-2 hover:text-ink'}`}
+          >
+            Hafta
+          </Link>
+          <span className="px-1 text-[12px] text-ink-3">Xonalar bo‘yicha:</span>
+          {HAFTA_KUNLARI.map((k) => (
+            <Link
+              key={k.raqam}
+              href={`/crm/jadval?kun=${k.raqam}`}
+              title={`${k.nom} — xonalar bo‘yicha`}
+              className={`flex min-h-11 min-w-11 items-center justify-center rounded-[9px] border px-2.5 text-[13px] font-semibold ${
+                xonaKuni?.kun === k.raqam ? 'border-brand bg-brand-soft text-brand' : 'border-line text-ink-2 hover:text-ink'
+              }`}
+            >
+              {k.qisqa}
+            </Link>
+          ))}
+          {xonasizSoni > 0 && <span className="text-[12px] text-ink-3">· haftada {xonasizSoni} ta darsga xona tanlanmagan</span>}
+        </nav>
+      )}
 
       {jamiDars === 0 ? (
         <Card className="p-5">
@@ -112,18 +201,15 @@ export default async function DarsJadvali() {
             >
               {/* Sarlavha qatori — kunlar */}
               <div className="sticky left-0 z-30 border-b border-line bg-surface" />
-              {kunlar.map((k) => (
+              {ustunlar.map((u) => (
                 <div
-                  key={k.kun}
+                  key={u.kalit}
                   className={`flex flex-col items-center gap-0.5 border-b border-l border-line px-2 py-2.5 text-center ${
-                    k.kun === bugun ? 'bg-brand-soft' : 'bg-surface'
+                    u.bugun && !xonaKuni ? 'bg-brand-soft' : 'bg-surface'
                   }`}
                 >
-                  <span className={`text-[13px] font-bold ${k.kun === bugun ? 'text-brand' : ''}`}>{HAFTA_KUNLARI[k.kun - 1].nom}</span>
-                  <span className="text-[11px] text-ink-3">
-                    {k.kun === bugun ? 'bugun · ' : ''}
-                    {k.darslar.length ? `${k.darslar.length} ta dars` : 'dars yo‘q'}
-                  </span>
+                  <span className={`text-[13px] font-bold ${u.bugun && !xonaKuni ? 'text-brand' : ''}`}>{u.sarlavha}</span>
+                  <span className="text-[11px] text-ink-3">{u.izoh}</span>
                 </div>
               ))}
 
@@ -141,17 +227,17 @@ export default async function DarsJadvali() {
               </div>
 
               {/* Kun ustunlari: soat chiziqlari (to'liq soat — qalin, yarim — ingichka) va darslar */}
-              {kunlar.map((k) => (
+              {ustunlar.map((u) => (
                 <div
-                  key={k.kun}
-                  className={`relative border-l border-line ${k.kun === bugun ? 'bg-brand-soft/30' : ''}`}
+                  key={u.kalit}
+                  className={`relative border-l border-line ${u.bugun && !xonaKuni ? 'bg-brand-soft/30' : ''}`}
                   style={{
                     height: soat(soatlar.length),
                     backgroundImage: `linear-gradient(to bottom, var(--color-line) 1px, transparent 1px), linear-gradient(to bottom, var(--color-line-soft) 1px, transparent 1px)`,
                     backgroundSize: `100% var(--soat), 100% calc(var(--soat) / 2)`,
                   }}
                 >
-                  {k.kun === bugun && hozir >= boshSoat * 60 && hozir <= oxirSoat * 60 && (
+                  {u.bugun && hozir >= boshSoat * 60 && hozir <= oxirSoat * 60 && (
                     <div
                       className="pointer-events-none absolute inset-x-0 z-20 flex items-center"
                       style={{ top: `calc(${soat((hozir - boshSoat * 60) / 60)} - 4px)` }}
@@ -161,18 +247,23 @@ export default async function DarsJadvali() {
                       <span className="h-0.5 flex-1 bg-brand" />
                     </div>
                   )}
-                  {yolaklar(k.darslar).map((d) => {
+                  {yolaklar(u.darslar).map((d) => {
                     const rang = RANGLAR[fanRangi.get(guruhQisqa(d.nom)) ?? 0]
                     const top = (d.bosh - boshSoat * 60) / 60
                     const davom = (d.oxir - d.bosh) / 60
-                    const toq = d.toqnash.length > 0
+                    const sigim = d.xona_id ? xonaSigimi.get(d.xona_id) : undefined
+                    const ortiq = sigim !== undefined && d.oquvchilar > sigim
+                    const toq = d.toqnash.length > 0 || ortiq
+                    const xona = d.xona_id ? xonaNomi.get(d.xona_id) : undefined
                     return (
                       <Link
                         key={d.id}
                         href={`/crm/davomat/${d.id}`}
                         title={`${guruhQisqa(d.nom)} · ${vaqt(d.boshlanish)}–${vaqt(d.tugash)} · ${d.oquvchilar} o‘quvchi${
                           xodim && d.ustoz ? ` · ${d.ustoz}` : ''
-                        }${toq ? ` · ustoz bir vaqtda: ${d.toqnash.map(guruhQisqa).join(', ')}` : ''}`}
+                        }${xona ? ` · ${xona} xonasi` : ''}${
+                          d.toqnash.length ? ` · ustoz bir vaqtda: ${d.toqnash.map(guruhQisqa).join(', ')}` : ''
+                        }${ortiq ? ` · xonaga sig‘maydi (${sigim} o‘rin)` : ''}`}
                         className="absolute z-10 flex flex-col gap-0.5 overflow-hidden rounded-[8px] border-l-[3px] px-2 py-1.5 shadow-sm transition hover:z-20 hover:-translate-y-px hover:shadow-md focus-visible:z-20"
                         style={{
                           top: `calc(${soat(top)} + 1px)`,
@@ -189,9 +280,11 @@ export default async function DarsJadvali() {
                           {vaqt(d.boshlanish)}–{vaqt(d.tugash)}
                         </span>
                         <span className="text-[11px] leading-tight break-words text-ink-2">
-                          {d.oquvchilar} o‘quvchi{xodim && d.ustoz ? ` · ${d.ustoz}` : ''}
+                          {d.oquvchilar}{sigim !== undefined && xonaKuni ? `/${sigim}` : ''} o‘quvchi{xodim && d.ustoz ? ` · ${d.ustoz}` : ''}
                         </span>
-                        {toq && <span className="text-[11px] font-semibold text-brand">to‘qnashuv</span>}
+                        {xona && !xonaKuni && <span className="text-[11px] leading-tight text-ink-2">{xona} xonasi</span>}
+                        {d.toqnash.length > 0 && <span className="text-[11px] font-semibold text-brand">to‘qnashuv</span>}
+                        {ortiq && <span className="text-[11px] font-semibold text-brand">xonaga sig‘maydi</span>}
                       </Link>
                     )
                   })}

@@ -65,6 +65,14 @@ export default async function Sozlamalar({
         <span aria-hidden className="text-ink-3">→</span>
       </Link>
 
+      <Link href="/crm/sozlamalar/xonalar" className="flex items-center justify-between gap-3 rounded-[12px] border border-line bg-surface px-5 py-4 transition hover:border-ink-3">
+        <span className="flex min-w-0 flex-col gap-1">
+          <span className="text-[14px] font-semibold">Xonalar</span>
+          <span className="text-[12.5px] text-ink-3">Dars xonalari: nomi va sig‘imi. Guruhga xona guruh formasida biriktiriladi</span>
+        </span>
+        <span aria-hidden className="text-ink-3">→</span>
+      </Link>
+
       <Link href="/crm/sozlamalar/reyting" className="flex items-center justify-between gap-3 rounded-[12px] border border-line bg-surface px-5 py-4 transition hover:border-ink-3">
         <span className="flex min-w-0 flex-col gap-1">
           <span className="text-[14px] font-semibold">Reyting</span>

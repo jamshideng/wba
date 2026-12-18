@@ -13,6 +13,8 @@ export type JadvalGuruh = {
   teacher_id: string | null
   ustoz: string | null
   oquvchilar: number
+  /** 0157 — dars xonasi */
+  xona_id?: number | null
 }
 
 export type JadvalKuni = {

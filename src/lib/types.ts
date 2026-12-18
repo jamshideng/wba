@@ -122,6 +122,20 @@ export type Group = {
   /** 0093 — umumiy | individual | mini | ielts (maosh stavkasi) */
   turi: 'umumiy' | 'individual' | 'mini' | 'ielts'
   holat: GroupStatus
+  /** 0157 — dars xonasi; bir xonada bir vaqtda bitta faol guruh */
+  xona_id: number | null
+  created_at: string
+  updated_at: string
+}
+
+/** 0157 — dars xonasi. O'chirilmaydi: faol = false. */
+export type Xona = {
+  id: number
+  raqam: number
+  nom: string
+  /** Nechta o'quvchi sig'adi; oshsa — faqat ogohlantirish */
+  sigim: number
+  faol: boolean
   created_at: string
   updated_at: string
 }
@@ -1045,6 +1059,7 @@ export type Database = {
       teacher_profil_tarix: Table<Omit<import('./ustoz-profil').Tarix, 'profiles'> & { teacher_id: string; yozuv_id: string | null; kim: string | null }>
       students: Table<Student>
       groups: Table<Group>
+      xonalar: Table<Xona>
       enrollments: Table<Enrollment>
       lessons: Table<Lesson>
       attendance: Table<Attendance>
@@ -1227,6 +1242,7 @@ export type Database = {
       market_bekor: { Args: { p_kod: string; p_sabab?: string | null }; Returns: undefined }
       market_keldi: { Args: { p_kod: string }; Returns: string }
       market_mahsulot_ochir: { Args: { p_reward: string }; Returns: { student_id: string; kod: string }[] }
+      xona_band_guruh: { Args: { p_xona: number; p_kunlar: number[]; p_bosh: string; p_tugash: string; p_group?: string | null }; Returns: string | null }
       market_ombor_belgila: { Args: { p_reward: string; p_jami: number }; Returns: number }
       market_mahsulot_keldi: {
         Args: { p_reward: string; p_sotuvga?: boolean }
