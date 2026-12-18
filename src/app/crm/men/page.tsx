@@ -121,6 +121,8 @@ export default async function MeningSahifam({
   const yList = (yozilishlar ?? []) as unknown as Yozilish[]
   // Qisqa nom ("Beginner") — ustoz va vaqt yonida alohida ko'rsatiladi
   const guruhNomi = new Map(yList.map((y) => [y.group_id, y.groups?.nom ? guruhQisqa(y.groups.nom) : y.group_id]))
+  // 0157 — dars qaysi xonada
+  const guruhXonasi = new Map(yList.map((y) => [y.group_id, y.groups?.xonalar?.nom ?? null]))
 
   /* Keyingi darslar — guruh JADVALIDAN (kun turi + vaqt), bazada
      hisoblanadi (0020: keyingi_darslar). Avval lessons jadvalidan
@@ -267,7 +269,10 @@ export default async function MeningSahifam({
                 <div key={`${d.group_id}-${d.sana}`} className="flex items-center justify-between gap-3 border-b border-line-soft py-2.5 last:border-0">
                   <span className="flex min-w-0 flex-col gap-0.5">
                     <span className="truncate text-[12.5px]">{guruhNomi.get(d.group_id) ?? guruhQisqa(d.nom)}</span>
-                    <span className="text-[11.5px] text-ink-3">{vaqt(d.boshlanish)}–{vaqt(d.tugash)}</span>
+                    <span className="text-[11.5px] text-ink-3">
+                      {vaqt(d.boshlanish)}–{vaqt(d.tugash)}
+                      {guruhXonasi.get(d.group_id) ? ` · ${guruhXonasi.get(d.group_id)} xonasi` : ''}
+                    </span>
                   </span>
                   <span className={`shrink-0 font-[family-name:var(--font-mono)] text-[12px] ${d.sana === bugun ? 'text-brand' : 'text-ink-3'}`}>
                     {d.sana === bugun ? 'bugun' : sana(d.sana)}

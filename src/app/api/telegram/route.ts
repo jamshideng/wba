@@ -428,10 +428,27 @@ async function qarz(chat: number, o: Ulanish) {
   await xabar(chat, qatorlar.join('\n'), orqaga)
 }
 
+/** 0157 — guruhlar qaysi xonada: group_id → xona nomi */
+async function xonaNomlari(guruhlar: string[]): Promise<Map<string, string>> {
+  if (!guruhlar.length) return new Map()
+  const { data } = await db().from('groups').select('id, xonalar(nom)').in('id', [...new Set(guruhlar)])
+  return new Map(
+    ((data ?? []) as unknown as { id: string; xonalar: { nom: string } | null }[])
+      .filter((g) => g.xonalar)
+      .map((g) => [g.id, g.xonalar!.nom]),
+  )
+}
+
 async function darslar(chat: number, o: Ulanish) {
   const { data } = await db().rpc('keyingi_darslar', { p_student: o.student_id!, p_soni: 6 })
   const bugun = bugunToshkent()
-  const royxat = (data ?? []).map((d) => `${d.sana === bugun ? '<b>bugun</b>' : sana(d.sana)} ${vaqt(d.boshlanish)}–${vaqt(d.tugash)} · ${html(d.nom)}`)
+  const xona = await xonaNomlari((data ?? []).map((d) => d.group_id))
+  const royxat = (data ?? []).map(
+    (d) =>
+      `${d.sana === bugun ? '<b>bugun</b>' : sana(d.sana)} ${vaqt(d.boshlanish)}–${vaqt(d.tugash)} · ${html(d.nom)}${
+        xona.get(d.group_id) ? ` · ${html(xona.get(d.group_id)!)} xonasi` : ''
+      }`,
+  )
   await xabar(chat, `<b>${html(o.ism)}</b> — keyingi darslar\n` + (royxat.join('\n') || 'Yaqin kunlarda dars yo‘q.'), orqaga)
 }
 
@@ -512,7 +529,13 @@ async function ustozBugun(chat: number, ustozlar: string[]) {
   const d = data ?? []
   if (!d.length) return xabar(chat, 'Bugun darsingiz yo‘q.', orqaga)
   const tugmalar: Tugma[][] = d.map((x) => [{ text: `${vaqt(x.boshlanish)} davomat`, url: `${sayt}/crm/davomat/${x.group_id}` }])
-  const matn = d.map((x) => `${vaqt(x.boshlanish)}–${vaqt(x.tugash)} · ${html(x.nom)} · ${x.oquvchilar} o‘quvchi · ${x.belgilangan ? 'belgilangan' : '<b>belgilanmagan</b>'}`)
+  const xona = await xonaNomlari(d.map((x) => x.group_id))
+  const matn = d.map(
+    (x) =>
+      `${vaqt(x.boshlanish)}–${vaqt(x.tugash)} · ${html(x.nom)}${xona.get(x.group_id) ? ` · ${html(xona.get(x.group_id)!)} xonasi` : ''} · ${
+        x.oquvchilar
+      } o‘quvchi · ${x.belgilangan ? 'belgilangan' : '<b>belgilanmagan</b>'}`,
+  )
   await xabar(chat, `<b>Bugungi darslar</b> · ${sana(bugunToshkent())}\n${matn.join('\n')}\n\nDavomat saytda belgilanadi:`, [...tugmalar, ...orqaga])
 }
 

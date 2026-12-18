@@ -66,7 +66,7 @@ export default async function DavomatJurnali({
   const [{ data: g }, ustoz] = await Promise.all([
     supabase
       .from('groups')
-      .select('id, nom, boshlanish, tugash, kunlar, created_at, teacher_id, teachers(ism), subjects(nom)')
+      .select('id, nom, boshlanish, tugash, kunlar, created_at, teacher_id, teachers(ism), subjects(nom), xonalar(nom)')
       .eq('id', guruh)
       .maybeSingle(),
     getUstoz(),
@@ -82,6 +82,8 @@ export default async function DavomatJurnali({
     created_at: string
     teacher_id: string | null
     teachers: { ism: string } | null
+    /** 0157 */
+    xonalar: { nom: string } | null
     subjects: { nom: string } | null
   }
 
@@ -301,7 +303,7 @@ export default async function DavomatJurnali({
 
       <div className="flex flex-wrap items-start justify-between gap-4">
         <Sarlavha nom={guruhQisqa(guruhi.nom)} izoh={`${guruhi.teachers?.ism ?? '[ANIQLANMAGAN]'} · ${guruhi.id}`} />
-        <dl className="grid grid-cols-2 gap-x-6 gap-y-2 text-[12.5px] sm:grid-cols-4">
+        <dl className="grid grid-cols-2 gap-x-6 gap-y-2 text-[12.5px] sm:grid-cols-5">
           <div>
             <dt className="lbl">Yo‘nalish</dt>
             <dd className="font-semibold">{guruhi.subjects?.nom ?? '—'}</dd>
@@ -309,6 +311,10 @@ export default async function DavomatJurnali({
           <div>
             <dt className="lbl">Dars vaqti</dt>
             <dd className="font-semibold font-[family-name:var(--font-mono)]">{vaqt(guruhi.boshlanish)}–{vaqt(guruhi.tugash)}</dd>
+          </div>
+          <div>
+            <dt className="lbl">Xona</dt>
+            <dd className="font-semibold">{guruhi.xonalar?.nom ?? 'tanlanmagan'}</dd>
           </div>
           <div>
             <dt className="lbl">Dars kunlari</dt>

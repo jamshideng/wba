@@ -149,6 +149,7 @@ export default async function Davomat({
                   <span className="truncate text-[14px] font-semibold">{ozimniki ? guruhQisqa(d.nom) : d.nom}</span>
                   <span className="font-[family-name:var(--font-mono)] text-[11.5px] text-ink-3">
                     {vaqt(d.boshlanish)}–{vaqt(d.tugash)} · {d.oquvchilar} o‘quvchi
+                    {gById.get(d.group_id)?.xonalar ? ` · ${gById.get(d.group_id)!.xonalar!.nom} xonasi` : ''}
                   </span>
                   {d.zamena_teacher_id && (
                     <span className="text-[11.5px] font-semibold text-accent">
