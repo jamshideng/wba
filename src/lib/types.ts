@@ -1003,6 +1003,11 @@ export type KitobKirim = {
   kiritdi: string | null; created_at: string
   bekor: boolean; bekor_sabab: string | null; bekor_qildi: string | null; bekor_vaqt: string | null; tahrir_vaqt: string | null
 }
+/* 0159 - qo'lda sanoq (ombordagi haqiqiy son) */
+export type KitobTuzatish = {
+  id: string; kitob_id: string; farq: number; oldin: number; keyin: number; sabab: string
+  kiritdi: string | null; created_at: string
+}
 export type KitobBuyurtma = {
   id: string; kod: string; kitob_id: string; kitob_nomi: string; teacher_id: string | null; group_id: string | null
   soni: number; holat: 'kutilmoqda' | 'berildi' | 'bekor' | 'qaytarildi'; buyurtmachi: string | null; berdi: string | null
@@ -1069,6 +1074,7 @@ export type Database = {
       woblr_redemptions: Table<WoblrRedemption>
       kitoblar: Table<Kitob>
       kitob_kirim: Table<KitobKirim>
+      kitob_tuzatish: Table<KitobTuzatish>
       kitob_buyurtmalar: Table<KitobBuyurtma>
       kitob_buyurtma_oquvchilar: Table<KitobBuyurtmaOquvchi>
       kitob_takliflar: Table<KitobTaklif>
@@ -1216,8 +1222,9 @@ export type Database = {
       market_berildi: { Args: { p_kod: string }; Returns: undefined }
       kitob_qoldiq: {
         Args: Record<string, never>
-        Returns: { kitob_id: string; nom: string; subject_id: string | null; holat: 'faol' | 'arxiv'; izoh: string | null; kelgan: number; berilgan: number; qaytarilgan: number; band: number; omborda: number; bosh: number }[]
+        Returns: { kitob_id: string; nom: string; subject_id: string | null; holat: 'faol' | 'arxiv'; izoh: string | null; kelgan: number; tuzatish: number; berilgan: number; qaytarilgan: number; band: number; omborda: number; bosh: number }[]
       }
+      kitob_sanoq: { Args: { p_kitob: string; p_omborda: number; p_sabab: string }; Returns: number }
       kitob_kirim_tahrir: { Args: { p_kirim: string; p_soni: number; p_sana: string | null; p_izoh: string | null }; Returns: undefined }
       kitob_kirim_bekor: { Args: { p_kirim: string; p_sabab: string }; Returns: undefined }
       kitob_taklif_yubor: { Args: { p_nom: string; p_fan: string; p_soni: number; p_sabab: string; p_rasm: string; p_havola: string | null }; Returns: string }
@@ -1231,7 +1238,7 @@ export type Database = {
       kitob_buyurtma_ozgartir: { Args: { p_kod: string; p_oquvchilar: string[] }; Returns: undefined }
       kitob_qaytar: { Args: { p_kod: string; p_oquvchilar: string[] | null; p_sabab: string }; Returns: number }
       kitob_takroriy: { Args: { p_kitob: string; p_oquvchilar: string[] }; Returns: { student_id: string; kod: string; holat: string; sana: string }[] }
-      kitob_hisobot: { Args: { p_dan: string; p_gacha: string }; Returns: { kitob_id: string; nom: string; holat: string; kelgan: number; berilgan: number; qaytarilgan: number }[] }
+      kitob_hisobot: { Args: { p_dan: string; p_gacha: string }; Returns: { kitob_id: string; nom: string; holat: string; kelgan: number; tuzatish: number; berilgan: number; qaytarilgan: number }[] }
       kitob_berilganlar: {
         Args: { p_dan: string; p_gacha: string }
         Returns: { student_id: string; fish: string | null; kitob: string; kod: string; ustoz: string | null; guruh: string | null; berildi_vaqt: string; holat: string; sabab: string | null }[]

@@ -16,8 +16,9 @@ import { ustozProfilTgYubor } from '@/lib/ustoz-profil-xabar'
  */
 
 const YOL = '/crm/kitoblar'
-const MENING = `${YOL}?tab=takliflarim`
-const RAHBAR = `${YOL}?tab=takliflar`
+// Takliflar endi buyurtmalar bilan bitta tabda
+const MENING = `${YOL}?tab=mening`
+const RAHBAR = `${YOL}?tab=buyurtmalar`
 
 /** Muqova faqat o'z bucketimizdan: kitoblar/takliflar/<uid>/… */
 function rasmOqi(v: FormDataEntryValue | null, uid: string): string | null {

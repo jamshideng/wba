@@ -76,7 +76,7 @@ export function menyular(rol: UserRole, ustozmi: boolean, farzandlar: MenyuFarza
             { href: '/crm/kechikishlarim', nom: 'Kechikishlarim', Icon: IconAttendance, tayyor: true },
             { href: '/crm/maosh/men', nom: 'Maoshim', Icon: IconPayments, tayyor: true },
             // 0142 — o'quvchilarga kitob buyurtmasi
-            { href: '/crm/kitoblar?tab=buyurtma', nom: 'Kitoblar', Icon: IconKitob, tayyor: true },
+            { href: '/crm/kitoblar', nom: 'Kitoblar', Icon: IconKitob, tayyor: true },
           ]
         : [
             { href: '/crm/davomat', nom: 'Davomat', Icon: IconAttendance, tayyor: true, mobil: true },
@@ -93,7 +93,7 @@ export function menyular(rol: UserRole, ustozmi: boolean, farzandlar: MenyuFarza
             // 0075 — o'z maoshi, har davomatdan keyin yangilanadi (Jamshid, 17.10)
             { href: '/crm/maosh/men', nom: 'Maoshim', Icon: IconPayments, tayyor: true },
             // 0142 — o'quvchilarga kitob buyurtmasi
-            { href: '/crm/kitoblar?tab=buyurtma', nom: 'Kitoblar', Icon: IconKitob, tayyor: true },
+            { href: '/crm/kitoblar', nom: 'Kitoblar', Icon: IconKitob, tayyor: true },
           ],
     })
   }

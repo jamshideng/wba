@@ -44,16 +44,16 @@ export async function GET(req: NextRequest) {
     kitob,
     XLSX.utils.aoa_to_sheet([
       [`Davr: ${dan} — ${gacha}`],
-      ['Kitob', 'Holat', 'Kelgan (davrda)', 'Berilgan (davrda)', 'Qaytgan (davrda)'],
-      ...(davr ?? []).map((r) => [xavfsiz(r.nom), r.holat, r.kelgan, r.berilgan, r.qaytarilgan]),
+      ['Kitob', 'Holat', 'Kelgan (davrda)', 'Sanoq tuzatishi (davrda)', 'Berilgan (davrda)', 'Qaytgan (davrda)'],
+      ...(davr ?? []).map((r) => [xavfsiz(r.nom), r.holat, r.kelgan, r.tuzatish, r.berilgan, r.qaytarilgan]),
     ]),
     'Davr',
   )
   XLSX.utils.book_append_sheet(
     kitob,
     XLSX.utils.aoa_to_sheet([
-      ['Kitob', 'Holat', 'Kelgan', 'Berilgan', 'Qaytgan', 'Omborda', 'Band', 'Bo‘sh'],
-      ...(qoldiq ?? []).map((r) => [xavfsiz(r.nom), r.holat, r.kelgan, r.berilgan, r.qaytarilgan, r.omborda, r.band, r.bosh]),
+      ['Kitob', 'Holat', 'Kelgan', 'Sanoq tuzatishi', 'Berilgan', 'Qaytgan', 'Omborda', 'Band', 'Bo‘sh'],
+      ...(qoldiq ?? []).map((r) => [xavfsiz(r.nom), r.holat, r.kelgan, r.tuzatish, r.berilgan, r.qaytarilgan, r.omborda, r.band, r.bosh]),
     ]),
     'Qoldiq',
   )

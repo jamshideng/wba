@@ -9,26 +9,25 @@ import { Xabar, kirishKlass } from '@/components/forma'
 import { JonliForma } from '@/components/jonli-forma'
 import { bugunToshkent, guruhUstozsiz, sana } from '@/lib/format'
 import {
-  kirimBekor, kirimQosh, kirimTahrir, kitobBekor, kitobBerildi, kitobBuyurtmaBer, kitobBuyurtmaOzgartir,
-  kitobHolati, kitobOchir, kitobQaytar, kitobQosh, kitobTahrir,
+  kitobBekor, kitobBerildi, kitobBuyurtmaBer, kitobBuyurtmaOzgartir, kitobQaytar, kitobQosh,
 } from './actions'
 import { KodQR } from './qr'
 import { TakliflarTab, TakliflarimTab } from './takliflar'
+import { FanTanlash, Muqova, YOL, vaqtMatni, type Qoldiq } from './umumiy'
 
 export const metadata = { title: 'Kitoblar' }
 export const dynamic = 'force-dynamic'
 
 /*
- * 0142/0143 — kitoblar hisobi. Kitob kurs narxiga kiradi: to'lov/qarzga bog'lanmaydi.
- * Rahbariyat (direktor, admin, manager): qoldiq, buyurtmalar (kod/QR bilan berish,
- * qaytarish), kirim (tahrir, bekor), katalog (tahrir, arxiv, o'chirish), hisobot.
- * Ustoz: doimiy guruhidan faol o'quvchilarni belgilab buyurtma, o'z buyurtmalari.
+ * 0142/0143/0159 — kitoblar hisobi. Kitob kurs narxiga kiradi: to'lov/qarzga bog'lanmaydi.
+ * Uchta bo'lim:
+ *  - Katalog: kitob kartalari. Kartani bossangiz kitob sahifasi ochiladi (/crm/kitoblar/<id>):
+ *    qoldiq, kimda, kirim, qo'lda sanoq, tahrir — hammasi o'sha yerda (rahbariyat).
+ *    Ustoz kartadan "Buyurtma berish"ni bosadi.
+ *  - Buyurtmalar (rahbariyat) / Buyurtmalarim (ustoz): kod/QR bilan berish va ustoz takliflari bitta joyda.
+ *  - Hisobot (rahbariyat).
  */
 
-type Qoldiq = {
-  kitob_id: string; nom: string; subject_id: string | null; holat: 'faol' | 'arxiv'; izoh: string | null
-  kelgan: number; berilgan: number; qaytarilgan: number; band: number; omborda: number; bosh: number
-}
 type BuyurtmaHolati = 'kutilmoqda' | 'berildi' | 'bekor' | 'qaytarildi'
 type Buyurtma = {
   id: string; kod: string; kitob_id: string; kitob_nomi: string; teacher_id: string | null; group_id: string | null
@@ -45,11 +44,9 @@ const HOLAT: Record<BuyurtmaHolati, { nom: string; ton: 'ok' | 'accent' | 'jim' 
   qaytarildi: { nom: 'Qaytarildi', ton: 'brand' },
 }
 
-const YOL = '/crm/kitoblar'
+/** Eski havolalar (bot xabarlari, menyu) yangi bo'limlarga */
+const ESKI_TAB: Record<string, string> = { qoldiq: 'katalog', kirim: 'katalog', takliflar: 'buyurtmalar', takliflarim: 'mening' }
 
-function vaqtMatni(iso: string) {
-  return new Date(iso).toLocaleString('uz-UZ', { timeZone: 'Asia/Tashkent', day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit' })
-}
 function kodNormal(v?: string): string | null {
   const k = (v ?? '').trim().toUpperCase().replace(/\s+/g, '')
   if (!k) return null
@@ -71,23 +68,17 @@ export default async function KitoblarSahifa({
 
   const s = await searchParams
   const tablar = [
-    ...(admin
-      ? [
-          { id: 'qoldiq', nom: 'Qoldiq' },
-          { id: 'buyurtmalar', nom: 'Buyurtmalar' },
-          { id: 'kirim', nom: 'Kirim' },
-          { id: 'katalog', nom: 'Katalog' },
-          { id: 'takliflar', nom: 'Takliflar' },
-          { id: 'hisobot', nom: 'Hisobot' },
-        ]
-      : []),
-    ...(ustoz
-      ? [{ id: 'buyurtma', nom: 'Buyurtma berish' }, { id: 'mening', nom: 'Buyurtmalarim' }, { id: 'takliflarim', nom: 'Takliflarim' }]
-      : []),
+    { id: 'katalog', nom: 'Katalog' },
+    ...(admin ? [{ id: 'buyurtmalar', nom: 'Buyurtmalar' }] : []),
+    ...(ustoz ? [{ id: 'mening', nom: 'Buyurtmalarim' }] : []),
+    ...(admin ? [{ id: 'hisobot', nom: 'Hisobot' }] : []),
   ]
   const kod = kodNormal(s.kod)
-  const standartTab = kod ? (admin ? 'buyurtmalar' : 'mening') : tablar[0].id
-  const tab = tablar.find((t) => t.id === s.tab)?.id ?? standartTab
+  // Ustoz kartadan "Buyurtma berish"ni bossa — katalog ichidagi buyurtma oynasi
+  const buyurtmaOynasi = s.tab === 'buyurtma' && !!ustoz
+  const soralgan = s.tab ? (ESKI_TAB[s.tab] ?? s.tab) : undefined
+  const standartTab = kod ? (admin ? 'buyurtmalar' : 'mening') : 'katalog'
+  const tab = buyurtmaOynasi ? 'katalog' : (tablar.find((t) => t.id === soralgan)?.id ?? standartTab)
 
   const supabase = await createClient()
   const [{ data: qoldiqXom }, { data: fanlar }] = await Promise.all([
@@ -95,11 +86,12 @@ export default async function KitoblarSahifa({
     supabase.from('subjects').select('id, nom').order('tartib'),
   ])
   const qoldiq = (qoldiqXom ?? []) as Qoldiq[]
-  const fanNomi = new Map((fanlar ?? []).map((f) => [f.id as string, f.nom as string]))
+  const fanRoyxat = (fanlar ?? []) as { id: string; nom: string }[]
+  const fanNomi = new Map(fanRoyxat.map((f) => [f.id, f.nom]))
 
   return (
     <div className="flex flex-col gap-4 px-5 py-5 lg:px-7">
-      <Sarlavha nom="Kitoblar" izoh="kelgan, berilgan va qolgan kitoblar · kurs narxiga kiradi" />
+      <Sarlavha nom="Kitoblar" izoh="kitobni bossangiz ichiga kirasiz · kurs narxiga kiradi" />
       <nav className="flex flex-wrap gap-1.5">
         {tablar.map((t) => (
           <Link
@@ -117,17 +109,18 @@ export default async function KitoblarSahifa({
 
       {s.kod && <KodKarta kod={kod} xom={s.kod} admin={admin} ustozId={ustoz?.id ?? null} />}
 
-      {tab === 'qoldiq' && <QoldiqTab qoldiq={qoldiq} fanNomi={fanNomi} />}
-      {tab === 'katalog' && <KatalogTab qoldiq={qoldiq} fanlar={(fanlar ?? []) as { id: string; nom: string }[]} fanNomi={fanNomi} />}
-      {tab === 'kirim' && <KirimTab qoldiq={qoldiq} />}
-      {tab === 'buyurtmalar' && <BuyurtmalarTab />}
-      {tab === 'hisobot' && <HisobotTab qoldiq={qoldiq} dan={sanami(s.dan)} gacha={sanami(s.gacha)} />}
-      {tab === 'buyurtma' && ustoz && <BuyurtmaBerishTab ustozId={ustoz.id} guruhId={s.guruh} kitobId={s.kitob} qoldiq={qoldiq} />}
-      {tab === 'mening' && ustoz && <MeningTab ustozId={ustoz.id} />}
-      {tab === 'takliflar' && admin && (
-        <TakliflarTab fanlar={(fanlar ?? []) as { id: string; nom: string }[]} katalog={qoldiq.map((q) => ({ id: q.kitob_id, nom: q.nom }))} />
+      {buyurtmaOynasi && ustoz ? (
+        <BuyurtmaBerishTab ustozId={ustoz.id} guruhId={s.guruh} kitobId={s.kitob} qoldiq={qoldiq} />
+      ) : (
+        tab === 'katalog' && <KatalogTab qoldiq={qoldiq} fanlar={fanRoyxat} fanNomi={fanNomi} admin={admin} ustozmi={!!ustoz} />
       )}
-      {tab === 'takliflarim' && ustoz && <TakliflarimTab uid={profil.id} ustozId={ustoz.id} fanlar={(fanlar ?? []) as { id: string; nom: string }[]} />}
+      {tab === 'buyurtmalar' && admin && (
+        <BuyurtmalarTab takliflar={<TakliflarTab fanlar={fanRoyxat} katalog={qoldiq.map((q) => ({ id: q.kitob_id, nom: q.nom }))} />} />
+      )}
+      {tab === 'mening' && ustoz && (
+        <MeningTab ustozId={ustoz.id} takliflar={<TakliflarimTab uid={profil.id} ustozId={ustoz.id} fanlar={fanRoyxat} />} />
+      )}
+      {tab === 'hisobot' && admin && <HisobotTab qoldiq={qoldiq} dan={sanami(s.dan)} gacha={sanami(s.gacha)} />}
     </div>
   )
 }
@@ -357,226 +350,103 @@ function QoldiqJadval({ qoldiq, fanNomi }: { qoldiq: Qoldiq[]; fanNomi?: Map<str
   )
 }
 
-function QoldiqTab({ qoldiq, fanNomi }: { qoldiq: Qoldiq[]; fanNomi: Map<string, string> }) {
-  const jami = qoldiq.reduce(
-    (a, q) => ({ kelgan: a.kelgan + q.kelgan, berilgan: a.berilgan + q.berilgan, omborda: a.omborda + q.omborda, band: a.band + q.band }),
-    { kelgan: 0, berilgan: 0, omborda: 0, band: 0 },
-  )
-  return (
-    <>
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Stat label="Kelgan" value={jami.kelgan} />
-        <Stat label="Berilgan" value={jami.berilgan} />
-        <Stat label="Omborda" value={jami.omborda} />
-        <Stat label="Band (kutilmoqda)" value={jami.band} />
-      </div>
-      <QoldiqJadval qoldiq={qoldiq} fanNomi={fanNomi} />
-      <p className="text-[12px] text-ink-3">
-        Omborda = kelgan − berilgan (faqat “Berildi”dan keyin kamayadi, qaytarilgani omborga qaytadi). Band — kod olgan,
-        hali berilmagan buyurtmalar. Yangi buyurtma bo‘sh qoldiqdan (omborda − band) oshmaydi.
-      </p>
-    </>
-  )
-}
-
 /* ------------------------------------------------------------ */
-/* Katalog                                                       */
+/* Katalog — kitob kartalari                                     */
 /* ------------------------------------------------------------ */
 
-function FanTanlash({ fanlar, qiymat }: { fanlar: { id: string; nom: string }[]; qiymat?: string | null }) {
-  return (
-    <select name="fan" className={kirishKlass} defaultValue={qiymat ?? ''}>
-      <option value="">— tanlanmagan —</option>
-      {fanlar.map((f) => <option key={f.id} value={f.id}>{f.nom}</option>)}
-    </select>
-  )
-}
-
-async function KatalogTab({ qoldiq, fanlar, fanNomi }: { qoldiq: Qoldiq[]; fanlar: { id: string; nom: string }[]; fanNomi: Map<string, string> }) {
-  // 0144 — muqova (ustoz taklifidan kelgan kitoblarda)
+async function KatalogTab({
+  qoldiq, fanlar, fanNomi, admin, ustozmi,
+}: {
+  qoldiq: Qoldiq[]
+  fanlar: { id: string; nom: string }[]
+  fanNomi: Map<string, string>
+  admin: boolean
+  ustozmi: boolean
+}) {
   const supabase = await createClient()
   const { data: rasmlar } = await supabase.from('kitoblar').select('id, rasm_url').not('rasm_url', 'is', null)
-  const muqova = new Map((rasmlar ?? []).map((r) => [r.id, r.rasm_url as string]))
-  return (
-    <>
-      <Card className="p-4">
-        <form action={kitobQosh} className="flex flex-wrap items-end gap-2.5">
-          <label className="flex min-w-56 flex-1 flex-col gap-1">
-            <span className="lbl">Kitob nomi</span>
-            <input name="nom" required maxLength={200} className={kirishKlass} placeholder="Masalan: Round Up 2" />
-          </label>
-          <label className="flex min-w-44 flex-col gap-1">
-            <span className="lbl">Fan</span>
-            <FanTanlash fanlar={fanlar} />
-          </label>
-          <label className="flex min-w-52 flex-1 flex-col gap-1">
-            <span className="lbl">Izoh</span>
-            <input name="izoh" maxLength={300} className={kirishKlass} placeholder="ixtiyoriy" />
-          </label>
-          <Button type="submit">Qo‘shish</Button>
-        </form>
-      </Card>
-      {qoldiq.length === 0 ? (
-        <Bosh>Hali kitob yo‘q.</Bosh>
-      ) : (
-        <Card className="overflow-hidden">
-          <ul className="divide-y divide-line">
-            {qoldiq.map((q) => {
-              const harakatsiz = q.kelgan === 0 && q.berilgan === 0 && q.band === 0 && q.qaytarilgan === 0
-              return (
-                <li key={q.kitob_id} className="flex flex-col gap-2 px-4 py-2.5">
-                  <div className="flex min-h-11 flex-wrap items-center gap-3">
-                    {muqova.get(q.kitob_id) && (
-                      // eslint-disable-next-line @next/next/no-img-element -- Supabase storage muqovasi
-                      <img src={muqova.get(q.kitob_id)} alt="" loading="lazy" className="h-12 w-9 shrink-0 rounded border border-line object-cover" />
-                    )}
-                    <span className="flex min-w-0 flex-1 flex-col">
-                      <span className="text-[13.5px] font-semibold">{q.nom}</span>
-                      <span className="text-[11.5px] text-ink-3">
-                        {(q.subject_id && fanNomi.get(q.subject_id)) || 'Fan ko‘rsatilmagan'} · omborda {q.omborda}
-                        {q.izoh ? ` · ${q.izoh}` : ''}
-                      </span>
-                    </span>
-                    <Badge ton={q.holat === 'faol' ? 'ok' : 'jim'}>{q.holat === 'faol' ? 'Faol' : 'Arxiv'}</Badge>
-                    <form action={kitobHolati}>
-                      <input type="hidden" name="id" value={q.kitob_id} />
-                      <input type="hidden" name="holat" value={q.holat === 'faol' ? 'arxiv' : 'faol'} />
-                      <Button type="submit" variant="ikkilamchi">{q.holat === 'faol' ? 'Arxivga' : 'Faollashtirish'}</Button>
-                    </form>
-                  </div>
-                  <details className="text-[12.5px]">
-                    <summary className="min-h-11 cursor-pointer content-center text-ink-3">Tahrirlash{harakatsiz ? ' / o‘chirish' : ''}</summary>
-                    <form action={kitobTahrir} className="mt-2 flex flex-wrap items-end gap-2.5">
-                      <input type="hidden" name="id" value={q.kitob_id} />
-                      <label className="flex min-w-56 flex-1 flex-col gap-1">
-                        <span className="lbl">Nomi</span>
-                        <input name="nom" required maxLength={200} defaultValue={q.nom} className={kirishKlass} />
-                      </label>
-                      <label className="flex min-w-44 flex-col gap-1">
-                        <span className="lbl">Fan</span>
-                        <FanTanlash fanlar={fanlar} qiymat={q.subject_id} />
-                      </label>
-                      <label className="flex min-w-52 flex-1 flex-col gap-1">
-                        <span className="lbl">Izoh</span>
-                        <input name="izoh" maxLength={300} defaultValue={q.izoh ?? ''} className={kirishKlass} />
-                      </label>
-                      <Button type="submit" variant="ikkilamchi">Saqlash</Button>
-                    </form>
-                    {harakatsiz ? (
-                      <form action={kitobOchir} className="mt-2">
-                        <input type="hidden" name="id" value={q.kitob_id} />
-                        <Button type="submit" variant="ogohlantirish">Katalogdan o‘chirish</Button>
-                      </form>
-                    ) : (
-                      <p className="mt-2 text-[12px] text-ink-3">Kirimi yoki buyurtmasi bor kitob o‘chirilmaydi — kerak bo‘lmasa arxivga o‘tkazing.</p>
-                    )}
-                  </details>
-                </li>
-              )
-            })}
-          </ul>
-        </Card>
-      )}
-    </>
-  )
-}
-
-/* ------------------------------------------------------------ */
-/* Kirim                                                         */
-/* ------------------------------------------------------------ */
-
-async function KirimTab({ qoldiq }: { qoldiq: Qoldiq[] }) {
-  const supabase = await createClient()
-  const { data } = await supabase
-    .from('kitob_kirim')
-    .select('id, sana, soni, izoh, kitob_id, bekor, bekor_sabab, tahrir_vaqt, profiles:kiritdi(ism)')
-    .order('sana', { ascending: false })
-    .order('created_at', { ascending: false })
-    .limit(200)
-  const nom = new Map(qoldiq.map((q) => [q.kitob_id, q.nom]))
+  const muqova = new Map((rasmlar ?? []).map((r) => [r.id as string, r.rasm_url as string]))
   const faol = qoldiq.filter((q) => q.holat === 'faol')
-  const ro = (data ?? []) as unknown as {
-    id: string; sana: string; soni: number; izoh: string | null; kitob_id: string
-    bekor: boolean; bekor_sabab: string | null; tahrir_vaqt: string | null; profiles: { ism: string | null } | null
-  }[]
+  const arxiv = admin ? qoldiq.filter((q) => q.holat === 'arxiv') : []
+  const jami = faol.reduce(
+    (a, q) => ({ omborda: a.omborda + q.omborda, band: a.band + q.band, berilgan: a.berilgan + q.berilgan }),
+    { omborda: 0, band: 0, berilgan: 0 },
+  )
+
+  const karta = (q: Qoldiq) => (
+    <li key={q.kitob_id} className="flex flex-col overflow-hidden rounded-[14px] border border-line bg-surface">
+      <Link href={`${YOL}/${q.kitob_id}`} className="flex flex-1 gap-3 p-3 transition hover:bg-surface-2">
+        <Muqova url={muqova.get(q.kitob_id)} nom={q.nom} klass="h-20 w-15 shrink-0" />
+        <span className="flex min-w-0 flex-1 flex-col gap-1">
+          <span className="text-[14px] leading-snug font-semibold">{q.nom}</span>
+          <span className="text-[11.5px] text-ink-3">{(q.subject_id && fanNomi.get(q.subject_id)) || 'Fan ko‘rsatilmagan'}</span>
+          <span className="mt-auto flex flex-wrap items-center gap-1.5">
+            <Badge ton={q.bosh > 0 ? 'ok' : 'jim'}>{q.bosh > 0 ? `Bo‘sh: ${q.bosh} ta` : 'Tugagan'}</Badge>
+            {admin && <span className="tnum text-[11.5px] text-ink-3">omborda {q.omborda} · band {q.band}</span>}
+          </span>
+        </span>
+      </Link>
+      {ustozmi && q.holat === 'faol' && (
+        q.bosh > 0 ? (
+          <Link
+            href={`${YOL}?tab=buyurtma&kitob=${q.kitob_id}`}
+            className="flex min-h-11 items-center justify-center border-t border-line text-[13px] font-semibold text-brand hover:bg-brand-soft"
+          >
+            Buyurtma berish
+          </Link>
+        ) : (
+          <span className="flex min-h-11 items-center justify-center border-t border-line text-[12.5px] text-ink-3">Omborda qolmagan</span>
+        )
+      )}
+    </li>
+  )
+
   return (
     <>
-      <Card className="p-4">
-        {faol.length === 0 ? (
-          <Empty>Avval “Katalog”da kitob qo‘shing.</Empty>
-        ) : (
-          <form action={kirimQosh} className="flex flex-wrap items-end gap-2.5">
-            <label className="flex flex-col gap-1">
-              <span className="lbl">Sana</span>
-              <input type="date" name="sana" defaultValue={bugunToshkent()} className={kirishKlass} />
+      {admin && (
+        <div className="grid grid-cols-3 gap-3">
+          <Stat label="Omborda" value={jami.omborda} />
+          <Stat label="Band (kutilmoqda)" value={jami.band} />
+          <Stat label="O‘quvchilarda" value={jami.berilgan} />
+        </div>
+      )}
+      {admin && (
+        <details className="rounded-[14px] border border-line bg-surface px-4 py-1">
+          <summary className="min-h-11 cursor-pointer content-center text-[13.5px] font-semibold text-brand">+ Yangi kitob qo‘shish</summary>
+          <form action={kitobQosh} className="flex flex-wrap items-end gap-2.5 pt-1 pb-3">
+            <label className="flex min-w-56 flex-1 flex-col gap-1">
+              <span className="lbl">Kitob nomi</span>
+              <input name="nom" required maxLength={200} className={kirishKlass} placeholder="Masalan: Round Up 2" />
             </label>
-            <label className="flex min-w-52 flex-1 flex-col gap-1">
-              <span className="lbl">Kitob</span>
-              <select name="kitob" required className={kirishKlass} defaultValue="">
-                <option value="" disabled>— tanlang —</option>
-                {faol.map((q) => <option key={q.kitob_id} value={q.kitob_id}>{q.nom}</option>)}
-              </select>
-            </label>
-            <label className="flex w-28 flex-col gap-1">
-              <span className="lbl">Soni</span>
-              <input type="number" name="soni" min={1} max={10000} required className={`${kirishKlass} tnum`} />
+            <label className="flex min-w-44 flex-col gap-1">
+              <span className="lbl">Fan</span>
+              <FanTanlash fanlar={fanlar} />
             </label>
             <label className="flex min-w-52 flex-1 flex-col gap-1">
               <span className="lbl">Izoh</span>
               <input name="izoh" maxLength={300} className={kirishKlass} placeholder="ixtiyoriy" />
             </label>
-            <Button type="submit">Kirim qilish</Button>
+            <Button type="submit">Qo‘shish</Button>
           </form>
-        )}
-      </Card>
-      {ro.length === 0 ? (
-        <Bosh>Hali kirim yo‘q.</Bosh>
+        </details>
+      )}
+      {faol.length === 0 ? (
+        <Bosh>{admin ? 'Katalog bo‘sh. “Yangi kitob qo‘shish”ni bosing.' : 'Katalogda faol kitob yo‘q — adminga ayting.'}</Bosh>
       ) : (
-        <Card className="overflow-hidden">
-          <ul className="divide-y divide-line">
-            {ro.map((k) => (
-              <li key={k.id} className={`flex flex-col gap-1.5 px-4 py-2.5 text-[13px] ${k.bekor ? 'opacity-60' : ''}`}>
-                <div className="flex min-h-11 items-center gap-3">
-                  <span className="tnum w-24 shrink-0 text-ink-3">{sana(k.sana)}</span>
-                  <span className="flex min-w-0 flex-1 flex-col">
-                    <span className={`font-semibold ${k.bekor ? 'line-through' : ''}`}>{nom.get(k.kitob_id) ?? 'Kitob'}</span>
-                    <span className="text-[11.5px] text-ink-3">
-                      {[k.profiles?.ism, k.izoh, k.tahrir_vaqt ? `tuzatilgan ${vaqtMatni(k.tahrir_vaqt)}` : null].filter(Boolean).join(' · ')}
-                    </span>
-                    {k.bekor && <span className="text-[11.5px] text-crit">Bekor qilingan: {k.bekor_sabab}</span>}
-                  </span>
-                  <span className={`tnum font-semibold ${k.bekor ? 'line-through' : ''}`}>+{k.soni}</span>
-                </div>
-                {!k.bekor && (
-                  <details className="text-[12.5px]">
-                    <summary className="min-h-11 cursor-pointer content-center text-ink-3">Tuzatish / bekor qilish</summary>
-                    <form action={kirimTahrir} className="mt-2 flex flex-wrap items-end gap-2.5">
-                      <input type="hidden" name="id" value={k.id} />
-                      <label className="flex flex-col gap-1">
-                        <span className="lbl">Sana</span>
-                        <input type="date" name="sana" defaultValue={k.sana} className={kirishKlass} />
-                      </label>
-                      <label className="flex w-28 flex-col gap-1">
-                        <span className="lbl">Soni</span>
-                        <input type="number" name="soni" min={1} max={10000} required defaultValue={k.soni} className={`${kirishKlass} tnum`} />
-                      </label>
-                      <label className="flex min-w-52 flex-1 flex-col gap-1">
-                        <span className="lbl">Izoh</span>
-                        <input name="izoh" maxLength={300} defaultValue={k.izoh ?? ''} className={kirishKlass} />
-                      </label>
-                      <Button type="submit" variant="ikkilamchi">Saqlash</Button>
-                    </form>
-                    <form action={kirimBekor} className="mt-2 flex flex-wrap gap-2">
-                      <input type="hidden" name="id" value={k.id} />
-                      <input name="sabab" required minLength={3} maxLength={300} placeholder="Bekor qilish sababi (majburiy)" className={`${kirishKlass} max-w-sm flex-1`} />
-                      <Button type="submit" variant="ogohlantirish">Kirimni bekor qilish</Button>
-                    </form>
-                  </details>
-                )}
-              </li>
-            ))}
+        <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          {faol.map(karta)}
+        </ul>
+      )}
+      {arxiv.length > 0 && (
+        <details>
+          <summary className="lbl min-h-11 cursor-pointer content-center">Arxivdagi kitoblar ({arxiv.length})</summary>
+          <ul className="mt-2 grid gap-3 opacity-70 sm:grid-cols-2 xl:grid-cols-3">
+            {arxiv.map(karta)}
           </ul>
-        </Card>
+        </details>
+      )}
+      {ustozmi && (
+        <p className="text-[12px] text-ink-3">Katalogda yo‘q kitob kerak bo‘lsa — “Buyurtmalarim” bo‘limida taklif qiling.</p>
       )}
     </>
   )
@@ -586,7 +456,7 @@ async function KirimTab({ qoldiq }: { qoldiq: Qoldiq[] }) {
 /* Buyurtmalar (rahbariyat)                                      */
 /* ------------------------------------------------------------ */
 
-async function BuyurtmalarTab() {
+async function BuyurtmalarTab({ takliflar }: { takliflar: React.ReactNode }) {
   const supabase = await createClient()
   const { data } = await supabase.from('kitob_buyurtmalar').select('*').order('created_at', { ascending: false }).limit(150)
   const ro = (data ?? []) as Buyurtma[]
@@ -621,9 +491,13 @@ async function BuyurtmalarTab() {
           )}
         </Card>
       </section>
+      <section className="flex flex-col gap-3 border-t border-line pt-4">
+        <h2 className="text-[15px] font-semibold">Ustozlarning kitob takliflari</h2>
+        {takliflar}
+      </section>
       {tarix.length > 0 && (
-        <section className="flex flex-col gap-2">
-          <h2 className="lbl">Tarix</h2>
+        <section className="flex flex-col gap-2 border-t border-line pt-4">
+          <h2 className="lbl">Buyurtmalar tarixi</h2>
           <Card className="overflow-hidden">
             <ul className="divide-y divide-line">
               {tarix.map((b) => <BuyurtmaQatori key={b.id} b={b} t={t} admin egasi={false} qaytish={qaytish} />)}
@@ -648,7 +522,7 @@ async function HisobotTab({ qoldiq, dan, gacha }: { qoldiq: Qoldiq[]; dan: strin
     supabase.rpc('kitob_hisobot', { p_dan: d, p_gacha: g }),
     supabase.rpc('kitob_berilganlar', { p_dan: d, p_gacha: g }),
   ])
-  const dr = (davr ?? []).filter((r) => r.kelgan || r.berilgan || r.qaytarilgan)
+  const dr = (davr ?? []).filter((r) => r.kelgan || r.tuzatish || r.berilgan || r.qaytarilgan)
   const br = berilganlar ?? []
 
   const ustozBoyicha = new Map<string, { berilgan: number; qaytgan: number }>()
@@ -686,6 +560,7 @@ async function HisobotTab({ qoldiq, dan, gacha }: { qoldiq: Qoldiq[]; dan: strin
                 <tr className="border-b border-line text-left text-ink-3">
                   <th className="px-4 py-2.5 font-semibold">Kitob</th>
                   <th className="px-3 py-2.5 text-right font-semibold">Kelgan</th>
+                  <th className="px-3 py-2.5 text-right font-semibold">Sanoq ±</th>
                   <th className="px-3 py-2.5 text-right font-semibold">Berilgan</th>
                   <th className="px-4 py-2.5 text-right font-semibold">Qaytgan</th>
                 </tr>
@@ -693,8 +568,12 @@ async function HisobotTab({ qoldiq, dan, gacha }: { qoldiq: Qoldiq[]; dan: strin
               <tbody className="divide-y divide-line">
                 {dr.map((r) => (
                   <tr key={r.kitob_id}>
-                    <td className="px-4 py-2.5 font-semibold">{r.nom}{r.holat === 'arxiv' ? <span className="font-normal text-ink-3"> · arxiv</span> : null}</td>
+                    <td className="px-4 py-2.5 font-semibold">
+                      <Link href={`${YOL}/${r.kitob_id}`} className="hover:text-brand">{r.nom}</Link>
+                      {r.holat === 'arxiv' ? <span className="font-normal text-ink-3"> · arxiv</span> : null}
+                    </td>
                     <td className="tnum px-3 py-2.5 text-right">{r.kelgan}</td>
+                    <td className={`tnum px-3 py-2.5 text-right ${r.tuzatish < 0 ? 'text-crit' : ''}`}>{r.tuzatish ? (r.tuzatish > 0 ? `+${r.tuzatish}` : r.tuzatish) : '—'}</td>
                     <td className="tnum px-3 py-2.5 text-right">{r.berilgan}</td>
                     <td className="tnum px-4 py-2.5 text-right">{r.qaytarilgan}</td>
                   </tr>
@@ -787,6 +666,10 @@ async function BuyurtmaBerishTab({ ustozId, guruhId, kitobId, qoldiq }: { ustozI
 
   return (
     <>
+      <div className="flex flex-wrap items-center gap-3">
+        <Link href={`${YOL}?tab=katalog`} className="inline-flex min-h-11 items-center text-[13px] font-semibold text-ink-3 hover:text-brand">← Katalog</Link>
+        <h2 className="text-[15px] font-semibold">Buyurtma berish{kitob ? `: ${kitob.nom}` : ''}</h2>
+      </div>
       <div className="flex flex-wrap gap-1.5">
         {gl.map((g) => (
           <Link
@@ -844,11 +727,23 @@ async function BuyurtmaBerishTab({ ustozId, guruhId, kitobId, qoldiq }: { ustozI
   )
 }
 
-async function MeningTab({ ustozId }: { ustozId: string }) {
+async function MeningTab({ ustozId, takliflar }: { ustozId: string; takliflar: React.ReactNode }) {
+  return (
+    <>
+      <MeningBuyurtmalar ustozId={ustozId} />
+      <section className="flex flex-col gap-3 border-t border-line pt-4">
+        <h2 className="text-[15px] font-semibold">Takliflarim</h2>
+        {takliflar}
+      </section>
+    </>
+  )
+}
+
+async function MeningBuyurtmalar({ ustozId }: { ustozId: string }) {
   const supabase = await createClient()
   const { data } = await supabase.from('kitob_buyurtmalar').select('*').eq('teacher_id', ustozId).order('created_at', { ascending: false }).limit(100)
   const ro = (data ?? []) as Buyurtma[]
-  if (ro.length === 0) return <Bosh>Hali buyurtma yo‘q.</Bosh>
+  if (ro.length === 0) return <Bosh>Hali buyurtma yo‘q. Katalogdan kitobni tanlab “Buyurtma berish”ni bosing.</Bosh>
   const t = await tafsilot(ro)
   const kutilmoqda = ro.filter((b) => b.holat === 'kutilmoqda')
   const guruhdagilar = await guruhOquvchilari([...new Set(kutilmoqda.map((b) => b.group_id).filter((g): g is string => !!g))])

@@ -23,8 +23,13 @@ function kodNormal(v: FormDataEntryValue | null): string | null {
 /** Qaytish manzili: faqat shu sahifa ichida (ochiq yo'naltirish bo'lmasin) */
 function qaytishYoli(v: FormDataEntryValue | null, standart: string): string {
   const y = String(v ?? '')
-  return y.startsWith(`${YOL}?`) || y === YOL ? y : standart
+  if (y.startsWith(`${YOL}?`) || y === YOL) return y
+  // kitob sahifasi: /crm/kitoblar/<uuid>
+  if (/^\/crm\/kitoblar\/[0-9a-f-]{36}(\?[^#]*)?$/i.test(y)) return y
+  return standart
 }
+
+const KATALOG = `${YOL}?tab=katalog`
 
 async function rahbariyat(yol: string) {
   const profil = await talabProfil()
@@ -35,19 +40,24 @@ async function rahbariyat(yol: string) {
 /* ---------------- Katalog ---------------- */
 
 export async function kitobQosh(fd: FormData) {
-  const yol = `${YOL}?tab=katalog`
+  const yol = KATALOG
   await rahbariyat(yol)
   const nom = matn(fd.get('nom'))
   if (!nom) redirect(xabarliYol(yol, { xato: 'Kitob nomini yozing.' }))
   const supabase = await createClient()
-  const { error } = await supabase.from('kitoblar').insert({ nom, subject_id: matn(fd.get('fan')), izoh: matn(fd.get('izoh')) })
-  if (error) redirect(xabarliYol(yol, { xato: xatoMatni(error) }))
+  const { data, error } = await supabase
+    .from('kitoblar')
+    .insert({ nom, subject_id: matn(fd.get('fan')), izoh: matn(fd.get('izoh')) })
+    .select('id')
+    .single()
+  if (error || !data) redirect(xabarliYol(yol, { xato: xatoMatni(error) }))
   revalidatePath(YOL)
-  redirect(xabarliYol(yol, { ok: `«${nom}» katalogga qo‘shildi.` }))
+  // Yangi kitob sahifasiga — darrov kirim yoki sanoq qilinadi
+  redirect(xabarliYol(`${YOL}/${data!.id}`, { ok: `«${nom}» katalogga qo‘shildi. Endi nechta kelganini kiriting.` }))
 }
 
 export async function kitobTahrir(fd: FormData) {
-  const yol = `${YOL}?tab=katalog`
+  const yol = qaytishYoli(fd.get('qaytish'), KATALOG)
   await rahbariyat(yol)
   const id = matn(fd.get('id'))
   const nom = matn(fd.get('nom'))
@@ -64,7 +74,7 @@ export async function kitobTahrir(fd: FormData) {
 }
 
 export async function kitobHolati(fd: FormData) {
-  const yol = `${YOL}?tab=katalog`
+  const yol = qaytishYoli(fd.get('qaytish'), KATALOG)
   await rahbariyat(yol)
   const id = matn(fd.get('id'))
   const holat = fd.get('holat') === 'arxiv' ? 'arxiv' : 'faol'
@@ -78,7 +88,7 @@ export async function kitobHolati(fd: FormData) {
 
 /** Kirimi/buyurtmasi yo'q kitob — o'chadi; bori — baza rad etadi (0143 trigger) */
 export async function kitobOchir(fd: FormData) {
-  const yol = `${YOL}?tab=katalog`
+  const yol = qaytishYoli(fd.get('qaytish'), KATALOG)
   await rahbariyat(yol)
   const id = matn(fd.get('id'))
   if (!id) redirect(yol)
@@ -87,13 +97,33 @@ export async function kitobOchir(fd: FormData) {
   if (error) redirect(xabarliYol(yol, { xato: xatoMatni(error) }))
   if (!data?.length) redirect(xabarliYol(yol, { xato: 'Kitob topilmadi.' }))
   revalidatePath(YOL)
-  redirect(xabarliYol(yol, { ok: `«${data![0].nom}» katalogdan o‘chirildi.` }))
+  redirect(xabarliYol(KATALOG, { ok: `«${data![0].nom}» katalogdan o‘chirildi.` }))
+}
+
+/* ---------------- Sanoq (0159) ---------------- */
+
+/** Omborda haqiqatda nechta bo'lsa — shuni yozadi; farq tarixga tushadi */
+export async function kitobSanoq(fd: FormData) {
+  const yol = qaytishYoli(fd.get('qaytish'), KATALOG)
+  await rahbariyat(yol)
+  const id = matn(fd.get('id'))
+  const soni = sonOqi(fd.get('omborda'))
+  const sabab = matn(fd.get('sabab'))
+  if (!id) redirect(yol)
+  if (soni === null || soni === undefined || soni < 0) redirect(xabarliYol(yol, { xato: 'Omborda nechta borligini yozing (0 va undan ko‘p).' }))
+  if (!sabab || sabab.length < 3) redirect(xabarliYol(yol, { xato: 'Sababini yozing: masalan, hisobsiz berilgan yoki sanab chiqildi.' }))
+  const supabase = await createClient()
+  const { data: farq, error } = await supabase.rpc('kitob_sanoq', { p_kitob: id!, p_omborda: soni!, p_sabab: sabab! })
+  if (error) redirect(xabarliYol(yol, { xato: xatoMatni(error) }))
+  revalidatePath(YOL)
+  const f = Number(farq)
+  redirect(xabarliYol(yol, { ok: `Qoldiq tuzatildi: omborda endi ${soni} ta (${f > 0 ? '+' : ''}${f}).` }))
 }
 
 /* ---------------- Kirim ---------------- */
 
 export async function kirimQosh(fd: FormData) {
-  const yol = `${YOL}?tab=kirim`
+  const yol = qaytishYoli(fd.get('qaytish'), KATALOG)
   await rahbariyat(yol)
   const kitob = matn(fd.get('kitob'))
   const soni = sonOqi(fd.get('soni'))
@@ -113,7 +143,7 @@ export async function kirimQosh(fd: FormData) {
 }
 
 export async function kirimTahrir(fd: FormData) {
-  const yol = `${YOL}?tab=kirim`
+  const yol = qaytishYoli(fd.get('qaytish'), KATALOG)
   await rahbariyat(yol)
   const id = matn(fd.get('id'))
   const soni = sonOqi(fd.get('soni'))
@@ -132,7 +162,7 @@ export async function kirimTahrir(fd: FormData) {
 }
 
 export async function kirimBekor(fd: FormData) {
-  const yol = `${YOL}?tab=kirim`
+  const yol = qaytishYoli(fd.get('qaytish'), KATALOG)
   await rahbariyat(yol)
   const id = matn(fd.get('id'))
   const sabab = matn(fd.get('sabab'))

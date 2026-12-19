@@ -4068,3 +4068,62 @@ end $$;
 reset role;
 reset request.jwt.claim.sub;
 delete from groups where id in ('XA1', 'XA2', 'XA3', 'XA4');
+
+
+\echo '--- 0159: kitoblar — qo''lda sanoq (ombordagi haqiqiy son) ---'
+reset role;
+reset request.jwt.claim.sub;
+insert into kitoblar (id, nom) values ('00000000-0000-0000-0000-00000000b159', 'Sanoq kitobi');
+insert into kitob_kirim (kitob_id, soni) values ('00000000-0000-0000-0000-00000000b159', 10);
+set role authenticated;
+set request.jwt.claim.sub = '11111111-1111-1111-1111-111111111111';   -- admin
+do $$
+declare v_k uuid := '00000000-0000-0000-0000-00000000b159'; v_f int; v_q record; v_ok boolean;
+begin
+  v_f := kitob_sanoq(v_k, 7, 'hisobsiz berilgan');
+  if v_f <> -3 then raise exception 'XATO: 0159 - farq % (kutilgan -3)', v_f; end if;
+  select * into v_q from kitob_qoldiq() where kitob_id = v_k;
+  if v_q.omborda <> 7 or v_q.bosh <> 7 or v_q.tuzatish <> -3 or v_q.kelgan <> 10 then
+    raise exception 'XATO: 0159 - qoldiq noto''g''ri: omborda %, bo''sh %, tuzatish %', v_q.omborda, v_q.bosh, v_q.tuzatish;
+  end if;
+  -- O'zgarishsiz sanoq rad
+  v_ok := false;
+  begin perform kitob_sanoq(v_k, 7, 'yana sanadim');
+  exception when others then v_ok := sqlerrm like '%o''zgarish yo''q%'; end;
+  if not v_ok then raise exception 'XATO: 0159 - o''zgarishsiz sanoq yozildi'; end if;
+  -- Sababsiz rad
+  v_ok := false;
+  begin perform kitob_sanoq(v_k, 5, ' ');
+  exception when others then v_ok := sqlerrm like '%Sababini%'; end;
+  if not v_ok then raise exception 'XATO: 0159 - sababsiz sanoq yozildi'; end if;
+  -- Ko'payish ham mumkin
+  if kitob_sanoq(v_k, 9, 'ortiqcha chiqdi') <> 2 then raise exception 'XATO: 0159 - +2 yozilmadi'; end if;
+  if (select omborda from kitob_qoldiq() where kitob_id = v_k) <> 9 then raise exception 'XATO: 0159 - omborda 9 emas'; end if;
+  -- Kirimni kamaytirish tuzatishni hisobga oladi: 10 -> 2 bo'lsa omborda 1 qoladi (manfiy emas) — mumkin;
+  -- 10 -> 0 ga tushirib bo'lmaydi (soni >= 1), lekin bo'sh qoldiq manfiyga ketmasin: sanoq 0 qilib, keyin kirimni kamaytirish rad
+  perform kitob_sanoq(v_k, 0, 'hammasi tarqatilgan');
+  v_ok := false;
+  begin perform kitob_kirim_tahrir((select id from kitob_kirim where kitob_id = v_k), 5, null, null);
+  exception when others then v_ok := sqlerrm like '%yetmay%'; end;
+  if not v_ok then raise exception 'XATO: 0159 - kirimni kamaytirish tuzatishdan keyin manfiy qoldiq berdi'; end if;
+  if (select count(*) from kitob_tuzatish where kitob_id = v_k) <> 3 then raise exception 'XATO: 0159 - tarixda 3 ta yozuv emas'; end if;
+  raise notice 'OK: 0159 - sanoq farqni yozadi (−/+), qoldiqqa kiradi, o''zgarishsiz/sababsiz rad, kirim tahriri hisobga oladi';
+end $$;
+
+set request.jwt.claim.sub = '22222222-2222-2222-2222-222222222222';   -- qabulxona
+do $$
+declare v_ok boolean := false;
+begin
+  begin perform kitob_sanoq('00000000-0000-0000-0000-00000000b159', 4, 'urinish');
+  exception when others then v_ok := sqlerrm like '%direktor, admin yoki manager%'; end;
+  if not v_ok then raise exception 'XATO: 0159 - qabulxona qoldiqni tuzatdi'; end if;
+  if (select count(*) from kitob_tuzatish) <> 0 then raise exception 'XATO: 0159 - qabulxona tuzatish tarixini ko''rdi'; end if;
+  begin
+    insert into kitob_tuzatish (kitob_id, farq, oldin, keyin, sabab) values ('00000000-0000-0000-0000-00000000b159', 5, 0, 5, 'to''g''ridan');
+    raise exception 'XATO: 0159 - jadvalga to''g''ridan yozildi';
+  exception when others then if sqlerrm like 'XATO%' then raise; end if;
+  end;
+  raise notice 'OK: 0159 - qabulxona sanoq qila olmaydi va tarixni ko''rmaydi';
+end $$;
+reset role;
+reset request.jwt.claim.sub;
